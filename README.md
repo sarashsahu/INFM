@@ -6,7 +6,7 @@ A lightweight Windows desktop and system-tray utility that keeps your session aw
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v2.4** changelog (fixed in-app silent self-update handoff & relaunch, ~35% smaller optimized build, upgraded update pop-up, sculpted `-45°` cursor emblem, automated GitHub release CI, and dark graphite UI).
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v2.5** changelog (playful **Day / Week / Month** escape stats drawer with sparkline, ranks & streaks; plus v2.4's silent self-update fix, ~35% smaller build, upgraded update pop-up, sculpted `-45°` cursor emblem, automated GitHub release CI, and dark graphite UI).
 
 ## Features
 
@@ -18,6 +18,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v2.4** changelog (fixed 
 - **Lock-screen pause & auto-resume** — Subscribes to Windows session notifications (`WM_WTSSESSION_CHANGE`); stops immediately when the PC locks (`WTS_SESSION_LOCK`) and resumes your previous active/watching state as soon as you unlock (`WTS_SESSION_UNLOCK`).
 - **Live taskbar & tray status icons** — Updates both the system tray icon and Windows taskbar button (via explicit `AppUserModelID`, multi-DPI `16–64 px` icons, and `ITaskbarList3` overlay badges): sky-blue ring while **Watching**, bright emerald green while **Awake**, and muted slate while **Paused**, plus a custom dial with **6 dial colors** (`Prism`, `Emerald`, `Electric`, `Neon Rose`, `Solar`, `Ultraviolet`).
 - **In-app GitHub auto-updater** — Checks `sarashsahu/infmouse-mousemover` GitHub Releases automatically (`4 s` after startup and every `12 h`, plus **Tray → Check for Updates**); clicking **Update Now** downloads the setup inside the app with live progress, verifies SHA-256 + PE signature/host integrity, installs silently, and relaunches InfMouse automatically.
+- **Fun escape stats (`Day / Week / Month`)** — Compact summary strip above the footer expands into a stats drawer showing away saves, active cover time, longest escape, nudges, a theme-colored `7d`/`30d` sparkline, streaks, cheeky ranks, and fun unit conversions (stored for 90 days under `stats_daily` in `QSettings`).
 - **System tray, persistence & single instance** — Remembers mode, timings, dial color, and hotkey via `QSettings`, minimizes to the tray on close, supports `--minimized` / **Start with Windows** (`HKCU\...\Run`), and raises the existing window if launched a second time.
 
 ## Quick Start
@@ -45,7 +46,7 @@ python build_exe.py
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer.iss
 ```
 
-This creates the size-optimized `dist\InfMouse.exe` (v2.4) and dark-themed setup wizard `dist\InfMouseSetup.exe` (stops any running instance, removes any previous installed version automatically, adds Start Menu & Desktop shortcuts, optional Windows startup `--minimized`, and standard *Installed apps* uninstaller). On first launch, `InfMouse.exe` also registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `--minimized` (toggleable anytime from **Tune → Start with Windows** or the tray menu).
+This builds the intermediate `dist\InfMouse.exe` and outputs the dark-themed setup wizard `app setup\InfMouseSetup.exe` (v2.5) (stops any running instance, removes any previous installed version automatically, adds Start Menu & Desktop shortcuts, optional Windows startup `--minimized`, and standard *Installed apps* uninstaller). On first launch, `InfMouse.exe` also registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `--minimized` (toggleable anytime from **Tune → Start with Windows** or the tray menu).
 
 ## Controls & Settings
 

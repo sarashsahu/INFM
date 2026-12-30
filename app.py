@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 import ctypes.wintypes as wintypes
 from dataclasses import dataclass
+from datetime import date
 import hashlib
 import json
 import math
@@ -56,7 +57,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from motion import IdleStateTracker, MoverState, generate_circle_path
+from motion import IdleStateTracker, MoverState, StatsTracker, format_duration, generate_circle_path
 from win_input import (
     MOD_ALT,
     MOD_CONTROL,
@@ -84,7 +85,7 @@ from win_input import (
     unregister_session_notification,
 )
 
-APP_VERSION = "2.4"
+APP_VERSION = "2.5"
 APP_AUTHOR = "sarashsahu"
 FEEDBACK_EMAIL = "sarashsahu.me@gmail.com"
 GITHUB_REPO = "sarashsahu/infmouse-mousemover"
@@ -310,10 +311,69 @@ QPushButton#swatchBtn[selected="true"] {{
     border-color: #e2e8f0;
     background-color: #232834;
 }}
-QFrame#tuneCard {{
+QFrame#tuneCard, QFrame#statsCard {{
     background-color: #14171f;
     border: 1px solid #232834;
     border-radius: 12px;
+}}
+QPushButton#statsStrip {{
+    background-color: #14171f;
+    border: 1px solid #232834;
+    border-radius: 10px;
+}}
+QPushButton#statsStrip:hover {{
+    background-color: #1a1f29;
+    border-color: #363f54;
+}}
+QPushButton#statsStrip:pressed {{
+    background-color: #11141b;
+}}
+QLabel#statsStripText {{
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 500;
+    background: transparent;
+}}
+QLabel#statsStripArrow {{
+    color: #8b96aa;
+    font-size: 11px;
+    font-weight: 500;
+    background: transparent;
+}}
+QLabel#statsRank {{
+    color: {pri};
+    background-color: #1a1e28;
+    border: 1px solid #282f3e;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+}}
+QLabel#statsHeadline {{
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 500;
+}}
+QFrame#statsTile {{
+    background-color: #1a1e28;
+    border: 1px solid #252b39;
+    border-radius: 8px;
+}}
+QLabel#statsKey {{
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 600;
+}}
+QLabel#statsVal {{
+    color: #f8fafc;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 13px;
+    font-weight: 600;
+}}
+QLabel#statsReceipt {{
+    color: #8b96aa;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
 }}
 QLabel#tuneLabel {{
     color: #8b96aa;
@@ -1283,6 +1343,85 @@ class MouseHeroButton(QPushButton):
         _draw_woven_infinity_and_chevron(painter, cx, cy, 98.0, ribbon, chevron_color, mask_fill=disc_fill)
 
 
+class StatsBarChart(QWidget):
+    """Minimal rounded bar sparkline for 7-day and 30-day saved time."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(44)
+        self._bars: list[tuple[str, float]] = []
+        self._theme = "rainbow"
+
+    def set_data(self, bars: list[tuple[str, float]], theme: str) -> None:
+        if self._bars == bars and self._theme == theme:
+            return
+        self._bars = list(bars)
+        self._theme = theme
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        if not self._bars:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = float(self.width()), float(self.height())
+        show_labels = any(label for label, _ in self._bars)
+        label_h = 13.0
+        chart_h = h - label_h - 2.0
+        max_v = max((v for _, v in self._bars), default=0.0)
+        n = len(self._bars)
+        gap = 4.0 if n <= 10 else 2.0
+        bar_w = max(2.0, (w - gap * (n - 1)) / n)
+        _, pri, sec, _, _ = THEME_PRESETS.get(self._theme, THEME_PRESETS["rainbow"])
+        c1, c2 = QColor(pri), QColor(sec)
+
+        font = p.font()
+        font.setPointSize(7)
+        p.setFont(font)
+
+        for idx, (label, val) in enumerate(self._bars):
+            x = idx * (bar_w + gap)
+            is_today = idx == n - 1
+            if max_v > 0.0 and val > 0.0:
+                bh = max(4.0, (val / max_v) * chart_h)
+                if self._theme == "rainbow":
+                    col = QColor.fromHsl((190 + round(idx * 150 / max(1, n - 1))) % 360, 210, 165)
+                else:
+                    f = idx / max(1, n - 1)
+                    col = QColor(
+                        round(c1.red() + (c2.red() - c1.red()) * f),
+                        round(c1.green() + (c2.green() - c1.green()) * f),
+                        round(c1.blue() + (c2.blue() - c1.blue()) * f),
+                    )
+                if not is_today:
+                    col.setAlpha(185)
+            else:
+                bh = 3.0
+                col = QColor("#2a3140" if is_today else "#1e2330")
+
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(col)
+            p.drawRoundedRect(QRectF(x, chart_h - bh, bar_w, bh), min(3.0, bar_w / 2.0), min(3.0, bar_w / 2.0))
+            if show_labels:
+                p.setPen(QColor("#cbd5e1" if is_today else "#64748b"))
+                p.drawText(QRectF(x - 2.0, chart_h + 2.0, bar_w + 4.0, label_h), Qt.AlignmentFlag.AlignCenter, label)
+
+        if not show_labels:
+            p.setPen(QColor("#64748b"))
+            p.drawText(
+                QRectF(0.0, chart_h + 2.0, w / 2.0, label_h),
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                "30d ago",
+            )
+            p.setPen(QColor("#cbd5e1"))
+            p.drawText(
+                QRectF(w / 2.0, chart_h + 2.0, w / 2.0, label_h),
+                int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                "today",
+            )
+        p.end()
+
+
 class UpdateDialog(QDialog):
     """Dark in-app self-update dialog with version badge, notes card, and live progress."""
 
@@ -1427,6 +1566,12 @@ class InfMouseWindow(QWidget):
         self._check_updates_enabled = check_updates
         self._rng = random.Random()
         self._tracker = IdleStateTracker()
+        self._stats = StatsTracker()
+        self._stats_range = "day"
+        self._last_stats_ms = int(time.monotonic() * 1000)
+        self._last_stats_save_ms = self._last_stats_ms
+        self._last_stats_strip_key: tuple | None = None
+        self._last_stats_card_key: tuple | None = None
         self._quitting = False
         self._tray_notified = False
         self._checking_updates = False
@@ -1545,6 +1690,106 @@ class InfMouseWindow(QWidget):
         )
         seg_group.addWidget(trigger_frame)
         root.addLayout(seg_group)
+
+        # Compact always-visible fun stats summary strip
+        self._stats_btn = QPushButton()
+        self._stats_btn.setObjectName("statsStrip")
+        self._stats_btn.setFixedHeight(34)
+        self._stats_btn.setAutoDefault(False)
+        self._stats_btn.setDefault(False)
+        self._stats_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._stats_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._stats_btn.setToolTip("Show daily, weekly, and monthly escape stats")
+        strip_layout = QHBoxLayout(self._stats_btn)
+        strip_layout.setContentsMargins(12, 0, 12, 0)
+        strip_layout.setSpacing(8)
+        self._stats_strip_text = QLabel("0 escapes today")
+        self._stats_strip_text.setObjectName("statsStripText")
+        self._stats_strip_text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._stats_strip_arrow = QLabel("Stats ▾")
+        self._stats_strip_arrow.setObjectName("statsStripArrow")
+        self._stats_strip_arrow.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        strip_layout.addWidget(self._stats_strip_text)
+        strip_layout.addStretch(1)
+        strip_layout.addWidget(self._stats_strip_arrow)
+        self._stats_btn.clicked.connect(self._toggle_stats)
+        root.addWidget(self._stats_btn)
+
+        # Collapsible fun stats drawer
+        self._stats_card = QFrame()
+        self._stats_card.setObjectName("statsCard")
+        stats_root = QVBoxLayout(self._stats_card)
+        stats_root.setContentsMargins(12, 12, 12, 12)
+        stats_root.setSpacing(10)
+
+        range_frame = QFrame()
+        range_frame.setObjectName("modeSeg")
+        range_frame.setFixedHeight(34)
+        range_layout = QHBoxLayout(range_frame)
+        range_layout.setContentsMargins(3, 3, 3, 3)
+        range_layout.setSpacing(4)
+        self._stats_tab_btns: dict[str, QPushButton] = {}
+        for key, label in (("day", "Day"), ("week", "Week"), ("month", "Month")):
+            btn = QPushButton(label)
+            btn.setObjectName("segBtn")
+            btn.setFixedHeight(26)
+            btn.setAutoDefault(False)
+            btn.setDefault(False)
+            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, k=key: self._set_stats_range(k))
+            range_layout.addWidget(btn, 1)
+            self._stats_tab_btns[key] = btn
+        stats_root.addWidget(range_frame)
+
+        rank_row = QHBoxLayout()
+        rank_row.setSpacing(8)
+        self._stats_rank_lbl = QLabel("Desk Prisoner")
+        self._stats_rank_lbl.setObjectName("statsRank")
+        rank_row.addWidget(self._stats_rank_lbl)
+        rank_row.addStretch(1)
+        self._stats_period_lbl = QLabel("Today")
+        self._stats_period_lbl.setObjectName("aboutLabel")
+        rank_row.addWidget(self._stats_period_lbl)
+        stats_root.addLayout(rank_row)
+
+        self._stats_headline_lbl = QLabel("No escapes today. Did you actually work?")
+        self._stats_headline_lbl.setObjectName("statsHeadline")
+        self._stats_headline_lbl.setWordWrap(True)
+        stats_root.addWidget(self._stats_headline_lbl)
+
+        tiles_grid = QGridLayout()
+        tiles_grid.setSpacing(8)
+        self._stats_vals: dict[str, QLabel] = {}
+        for idx, (key, title) in enumerate(
+            (("saves", "ESCAPES"), ("saved", "COVERED"), ("longest", "LONGEST"), ("pings", "NUDGES"))
+        ):
+            tile = QFrame()
+            tile.setObjectName("statsTile")
+            tile_lay = QVBoxLayout(tile)
+            tile_lay.setContentsMargins(10, 7, 10, 7)
+            tile_lay.setSpacing(2)
+            k_lbl = QLabel(title)
+            k_lbl.setObjectName("statsKey")
+            v_lbl = QLabel("0")
+            v_lbl.setObjectName("statsVal")
+            tile_lay.addWidget(k_lbl)
+            tile_lay.addWidget(v_lbl)
+            tiles_grid.addWidget(tile, idx // 2, idx % 2)
+            self._stats_vals[key] = v_lbl
+        stats_root.addLayout(tiles_grid)
+
+        self._stats_chart = StatsBarChart()
+        stats_root.addWidget(self._stats_chart)
+
+        self._stats_receipt_lbl = QLabel("0 coffees · 0 fake alibis · untouched")
+        self._stats_receipt_lbl.setObjectName("statsReceipt")
+        self._stats_receipt_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._stats_receipt_lbl.setWordWrap(True)
+        stats_root.addWidget(self._stats_receipt_lbl)
+
+        self._stats_card.hide()
+        root.addWidget(self._stats_card)
 
         # Collapsible tuning drawer aligned on a 2-column 4px grid
         self._tune_card = QFrame()
@@ -1772,6 +2017,11 @@ class InfMouseWindow(QWidget):
         saved_theme = self._settings.value("theme", "rainbow", type=str)
         self._theme_key = saved_theme if saved_theme in THEME_PRESETS else "rainbow"
         self._hotkey_idx = hotkey_idx if 0 <= hotkey_idx < len(HOTKEY_PRESETS) else 0
+        self._stats.load(self._settings.value("stats_daily", "", type=str))
+
+    def _save_stats(self) -> None:
+        self._settings.setValue("stats_daily", self._stats.dump())
+        self._last_stats_save_ms = int(time.monotonic() * 1000)
 
     def _save_settings(self) -> None:
         self._settings.setValue("still_mode", self._still_mode)
@@ -1990,9 +2240,79 @@ class InfMouseWindow(QWidget):
 
     def _toggle_tune(self) -> None:
         visible = not self._tune_card.isVisible()
+        if visible and self._stats_card.isVisible():
+            self._stats_card.hide()
+            self._stats_strip_arrow.setText("Stats ▾")
         self._tune_card.setVisible(visible)
         self._tune_btn.setText("Tune ▴" if visible else "Tune ▾")
         self.adjustSize()
+
+    def _toggle_stats(self) -> None:
+        visible = not self._stats_card.isVisible()
+        if visible and self._tune_card.isVisible():
+            self._tune_card.hide()
+            self._tune_btn.setText("Tune ▾")
+        self._stats_card.setVisible(visible)
+        self._stats_strip_arrow.setText("Stats ▴" if visible else "Stats ▾")
+        self._last_stats_card_key = None
+        if visible:
+            self._refresh_stats_ui()
+        self.adjustSize()
+
+    def _set_stats_range(self, range_key: str) -> None:
+        if range_key not in ("day", "week", "month"):
+            return
+        self._stats_range = range_key
+        self._last_stats_card_key = None
+        self._refresh_stats_ui()
+
+    def _refresh_stats_ui(self) -> None:
+        today = date.today()
+        today_key = today.isoformat()
+        today_bucket = self._stats.days.get(today_key, [0, 0, 0, 0])
+        today_saves, today_saved_s = today_bucket[0], today_bucket[1] // 1000
+        strip_key = (today_key, today_saves, today_saved_s)
+        if strip_key != self._last_stats_strip_key:
+            self._last_stats_strip_key = strip_key
+            if today_saves <= 0:
+                self._stats_strip_text.setText("0 escapes today")
+            else:
+                self._stats_strip_text.setText(f"Saved {today_saves}× today · {format_duration(today_saved_s)}")
+
+        if not self._stats_card.isVisible():
+            return
+
+        for key, btn in self._stats_tab_btns.items():
+            active = key == self._stats_range
+            if btn.property("active") != active:
+                btn.setProperty("active", active)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+
+        info = self._stats.summary(self._stats_range, today=today)
+        card_key = (
+            self._stats_range,
+            self._theme_key,
+            today_key,
+            info["saves"],
+            info["saved_s"],
+            info["pings"],
+            info["longest_s"],
+            info["streak"],
+        )
+        if card_key == self._last_stats_card_key:
+            return
+        self._last_stats_card_key = card_key
+
+        self._stats_rank_lbl.setText(str(info["rank"]))
+        self._stats_period_lbl.setText({"day": "Today", "week": "Last 7d", "month": "Last 30d"}[self._stats_range])
+        self._stats_headline_lbl.setText(str(info["headline"]))
+        self._stats_vals["saves"].setText(f"{info['saves']}×")
+        self._stats_vals["saved"].setText(format_duration(int(info["saved_s"])))
+        self._stats_vals["longest"].setText(format_duration(int(info["longest_s"])))
+        self._stats_vals["pings"].setText(str(info["pings"]))
+        self._stats_chart.set_data(info["bars"], self._theme_key)
+        self._stats_receipt_lbl.setText(str(info["receipt"]))
 
     def _set_mode(self, still: bool) -> None:
         if self._tracker.manual_mode and not still:
@@ -2010,6 +2330,9 @@ class InfMouseWindow(QWidget):
         new_state = self._tracker.set_manual_mode(manual)
         if new_state != MoverState.ACTIVE:
             self._abort_motion()
+            self._stats.end_session()
+            if self._stats.dirty:
+                self._save_stats()
             self._sync_keep_awake(False)
             self._input_blocked = False
         self._save_settings()
@@ -2051,6 +2374,9 @@ class InfMouseWindow(QWidget):
         self._input_blocked = False
         if new_state == MoverState.PAUSED:
             self._abort_motion()
+            self._stats.end_session()
+            if self._stats.dirty:
+                self._save_stats()
             self._sync_keep_awake(False)
             self._refresh_ui(idle_ms=get_idle_info()[0])
         elif new_state == MoverState.ACTIVE:
@@ -2066,6 +2392,9 @@ class InfMouseWindow(QWidget):
             self._session_locked = True
             self._resume_on_unlock = self._tracker.state
             self._abort_motion()
+            self._stats.end_session()
+            if self._stats.dirty:
+                self._save_stats()
             self._sync_keep_awake(False)
             self._input_blocked = False
             self._tracker.state = MoverState.PAUSED
@@ -2076,6 +2405,7 @@ class InfMouseWindow(QWidget):
         if not self._session_locked:
             return
         self._session_locked = False
+        self._last_stats_ms = int(time.monotonic() * 1000)
         prev = self._resume_on_unlock
         self._resume_on_unlock = None
         if prev in (MoverState.WATCHING, MoverState.ACTIVE):
@@ -2101,8 +2431,13 @@ class InfMouseWindow(QWidget):
             return
 
         now_ms = int(time.monotonic() * 1000)
+        dt_ms = max(0, now_ms - self._last_stats_ms)
+        self._last_stats_ms = now_ms
+        today_key = date.today().isoformat()
+        was_active = self._tracker.state == MoverState.ACTIVE
         idle_ms, input_tick = get_idle_info()
         cursor_pos = get_cursor_pos()
+        action_done = False
 
         should_move = self._tracker.evaluate(
             now_ms=now_ms,
@@ -2127,6 +2462,8 @@ class InfMouseWindow(QWidget):
                         base_interval_s=float(self._interval_spin.value()),
                         rng=self._rng,
                     )
+                    self._stats.record_action(today_key)
+                    action_done = True
                     self._hero_btn.trigger_ping_bounce()
                     idle_ms = 0
                 else:
@@ -2144,6 +2481,15 @@ class InfMouseWindow(QWidget):
                 )
                 self._expected_step_pos = cursor_pos
                 self._step_timer.start()
+
+        if self._tracker.state != MoverState.ACTIVE:
+            self._stats.tick(today_key, 0, active=False)
+        elif not self._input_blocked:
+            self._stats.tick(today_key, dt_ms if was_active else 0, active=True)
+        if self._stats.dirty and (
+            action_done or self._tracker.state != MoverState.ACTIVE or now_ms - self._last_stats_save_ms >= 30_000
+        ):
+            self._save_stats()
 
         self._refresh_ui(idle_ms=idle_ms)
 
@@ -2193,6 +2539,8 @@ class InfMouseWindow(QWidget):
                 base_interval_s=float(self._interval_spin.value()),
                 rng=self._rng,
             )
+            self._stats.record_action(date.today().isoformat())
+            self._save_stats()
             self._hero_btn.trigger_ping_bounce()
             self._refresh_ui(idle_ms=0)
 
@@ -2296,6 +2644,7 @@ class InfMouseWindow(QWidget):
             f"InfMouse — {tray_state} [{hotkey}]" if self._hotkey_registered else f"InfMouse — {tray_state}"
         )
 
+        self._refresh_stats_ui()
         self._apply_state_icons(state)
 
     def _apply_state_icons(self, state: MoverState, force: bool = False) -> None:
@@ -2352,6 +2701,9 @@ class InfMouseWindow(QWidget):
         self._poll_timer.stop()
         self._update_init_timer.stop()
         self._update_repeat_timer.stop()
+        self._stats.end_session()
+        if self._stats.dirty:
+            self._save_stats()
         if self._update_dialog is not None:
             self._update_dialog.close()
             self._update_dialog = None

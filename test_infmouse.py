@@ -15,6 +15,8 @@ import winreg
 from motion import (
     IdleStateTracker,
     MoverState,
+    StatsTracker,
+    format_duration,
     generate_circle_path,
     generate_natural_path,
     pick_natural_target,
@@ -116,6 +118,70 @@ class MotionAndStateTests(unittest.TestCase):
         # Manual toggle stops back to PAUSED; switching back to Auto returns to WATCHING.
         self.assertEqual(tracker.toggle_pause(now_ms=2600, cursor_pos=(250, 260), input_tick=199), MoverState.PAUSED)
         self.assertEqual(tracker.set_manual_mode(False), MoverState.WATCHING)
+
+    def test_stats_tracker_ranges_streak_clamping_and_persistence(self) -> None:
+        from datetime import date, timedelta
+
+        self.assertEqual(format_duration(0), "0s")
+        self.assertEqual(format_duration(45), "45s")
+        self.assertEqual(format_duration(60), "1m")
+        self.assertEqual(format_duration(125), "2m 05s")
+        self.assertEqual(format_duration(3600), "1h")
+        self.assertEqual(format_duration(3720), "1h 02m")
+
+        today = date(2026, 12, 30)
+        stats = StatsTracker()
+        # Multiple pings inside one away session count as 1 save.
+        stats.tick(today.isoformat(), 500, active=True)
+        self.assertEqual(stats.days, {})
+        stats.record_action(today.isoformat())
+        stats.tick(today.isoformat(), 5000, active=True)
+        stats.record_action(today.isoformat())
+        # Sleep gap > 10s is clamped to 10s.
+        stats.tick(today.isoformat(), 999_999, active=True)
+        stats.tick(today.isoformat(), 0, active=False)
+        # Second away session counts separately.
+        stats.record_action(today.isoformat())
+        stats.tick(today.isoformat(), 2000, active=True)
+        stats.end_session()
+
+        day_sum = stats.summary("day", today=today)
+        self.assertEqual(day_sum["saves"], 2)
+        self.assertEqual(day_sum["saved_s"], 17)
+        self.assertEqual(day_sum["longest_s"], 15)
+        self.assertEqual(day_sum["pings"], 3)
+        self.assertEqual(len(day_sum["bars"]), 7)
+        self.assertIn("2 times today", day_sum["headline"])
+
+        # Seed yesterday (in week + streak), 10d ago (month only), and 120d ago (pruned).
+        stats.days[(today - timedelta(days=1)).isoformat()] = [1, 180_000, 12, 180_000]
+        stats.days[(today - timedelta(days=10)).isoformat()] = [3, 600_000, 40, 240_000]
+        stats.days[(today - timedelta(days=120)).isoformat()] = [9, 999_000, 99, 999_000]
+        raw = stats.dump()
+
+        loaded = StatsTracker()
+        loaded.load(raw, today=today)
+        self.assertNotIn((today - timedelta(days=120)).isoformat(), loaded.days)
+        week_sum = loaded.summary("week", today=today)
+        self.assertEqual(week_sum["saves"], 3)
+        self.assertEqual(week_sum["saved_s"], 197)
+        self.assertEqual(week_sum["streak"], 2)
+        self.assertEqual(len(week_sum["bars"]), 7)
+        month_sum = loaded.summary("month", today=today)
+        self.assertEqual(month_sum["saves"], 6)
+        self.assertEqual(month_sum["saved_s"], 797)
+        self.assertEqual(len(month_sum["bars"]), 30)
+        self.assertIn("2d streak", month_sum["receipt"])
+
+        # Malformed JSON or entries never raise and leave tracker empty/clean.
+        loaded.load("{bad json", today=today)
+        self.assertEqual(loaded.days, {})
+        loaded.load('{"not-a-date":[1,2,3,4],"2026-12-30":[1,-2,3,4],"2026-12-29":[1,2,3,4]}', today=today)
+        self.assertEqual(list(loaded.days.keys()), ["2026-12-29"])
+        # Streak persists via yesterday when today has 0 saves yet.
+        empty_today = loaded.summary("day", today=today)
+        self.assertEqual(empty_today["saves"], 0)
+        self.assertEqual(empty_today["streak"], 1)
 
 
 class WinInputSanityTests(unittest.TestCase):
@@ -628,6 +694,67 @@ class WindowUiTests(unittest.TestCase):
                 self.assertIsNotNone(win._update_dialog)
             finally:
                 win.quit_app()
+
+    def test_stats_drawer_tabs_live_tracking_and_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            settings_path = os.path.join(tmpdir, "infmouse.ini")
+            infmouse_app, win1 = self._make_window(settings_path)
+            try:
+                self.assertTrue(win1._stats_card.isHidden())
+                win1._tune_btn.click()
+                self.assertFalse(win1._tune_card.isHidden())
+                win1._stats_btn.click()
+                self.assertFalse(win1._stats_card.isHidden())
+                self.assertTrue(win1._tune_card.isHidden())
+                self.assertEqual(win1._stats_vals["saves"].text(), "0×")
+
+                # Failed OS input must not record a fake save.
+                with mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infmouse_app, "send_zero_move", return_value=False):
+                    win1._on_poll()
+                self.assertEqual(win1._stats_vals["saves"].text(), "0×")
+
+                # Successful away save counts once and accumulates duration across polls.
+                win1._tracker.next_move_at_ms = 0
+                clock = [100.0]
+                with mock.patch.object(infmouse_app.time, "monotonic", side_effect=lambda: clock[0]), \
+                     mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infmouse_app, "send_zero_move", return_value=True):
+                    win1._last_stats_ms = 100_000
+                    win1._on_poll()
+                    clock[0] = 105.0
+                    win1._on_poll()
+                self.assertEqual(win1._stats_vals["saves"].text(), "1×")
+                self.assertEqual(win1._stats_vals["saved"].text(), "5s")
+                self.assertIn("Saved 1× today · 5s", win1._stats_strip_text.text())
+
+                # Locking session ends the save so unlocking & re-activating counts as save #2.
+                win1.on_session_lock_changed(True)
+                win1.on_session_lock_changed(False)
+                with mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infmouse_app, "send_zero_move", return_value=True):
+                    win1._on_poll()
+                self.assertEqual(win1._stats_vals["saves"].text(), "2×")
+
+                win1._stats_tab_btns["week"].click()
+                self.assertEqual(win1._stats_period_lbl.text(), "Last 7d")
+                win1._stats_tab_btns["month"].click()
+                self.assertEqual(win1._stats_period_lbl.text(), "Last 30d")
+                self.assertFalse(win1.grab().isNull())
+            finally:
+                win1.quit_app()
+
+            _, win2 = self._make_window(settings_path)
+            try:
+                self.assertIn("Saved 2× today · 5s", win2._stats_strip_text.text())
+                win2._stats_btn.click()
+                self.assertEqual(win2._stats_vals["saves"].text(), "2×")
+                self.assertEqual(win2._stats_vals["saved"].text(), "5s")
+            finally:
+                win2.quit_app()
 
 
 if __name__ == "__main__":

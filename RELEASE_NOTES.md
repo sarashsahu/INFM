@@ -1,5 +1,20 @@
 # Release Notes
 
+## InfMouse v2.5 (2026-12-31)
+
+### Highlights
+
+- **Playful Escape Stats Area (`motion.py`, `app.py`)**
+  - Added an always-visible daily summary strip and collapsible **Day / Week / Month** stats drawer with `ESCAPES`, `COVERED`, `LONGEST`, and `NUDGES` tiles, a theme-colored `7d`/`30d` sparkline, cheeky ranks, streaks, and fun receipt conversions.
+  - Persists compact per-day totals (last 90 days) in `QSettings`, counts one save per away session on the first successful ping/glide, clamps sleep/hibernate gaps at `10s`, and ends sessions cleanly on pause or lock.
+
+### Verification
+
+- Local check: `py -m py_compile` passed and `8/8` tests in `MotionAndStateTests` + `WinInputSanityTests` passed (no `PyQt6` in local Python 3.15).
+- Full `18`-test suite (including `WindowUiTests`) runs in GitHub Actions CI before release publishing.
+
+---
+
 ## InfMouse v2.4 (2026-12-17)
 
 ### Highlights

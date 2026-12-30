@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date, timedelta
 from enum import Enum
+import json
 import math
 import random
 
@@ -289,3 +291,189 @@ class IdleStateTracker:
                 return False
 
         return now_ms >= self.next_move_at_ms
+
+
+STATS_RETENTION_DAYS = 90
+_WEEKDAY_LETTERS = "MTWTFSS"
+_STATS_RANKS = (
+    (300, "Quick Escape"),
+    (1200, "Snack Bandit"),
+    (3600, "Coffee Ninja"),
+    (10800, "Green-Dot Ghost"),
+    (28800, "HR's Blind Spot"),
+    (72000, "Professional Phantom"),
+)
+
+
+def format_duration(seconds: int) -> str:
+    """Format seconds into a compact human-readable duration (e.g. 42s, 4m 05s, 2h 10m)."""
+    total = max(0, int(seconds))
+    if total < 60:
+        return f"{total}s"
+    if total < 3600:
+        mins, secs = divmod(total, 60)
+        return f"{mins}m {secs:02d}s" if secs else f"{mins}m"
+    hours, rem = divmod(total, 3600)
+    mins = rem // 60
+    return f"{hours}h {mins:02d}m" if mins else f"{hours}h"
+
+
+def get_stats_rank(saves: int, saved_s: int) -> str:
+    if saves <= 0:
+        return "Desk Prisoner"
+    for limit_s, title in _STATS_RANKS:
+        if saved_s < limit_s:
+            return title
+    return "Mythical Employee"
+
+
+def get_stats_receipt(saved_s: int, pings: int, streak: int) -> str:
+    if saved_s <= 0:
+        return "0 coffees · 0 fake alibis · untouched"
+    if saved_s < 1200:
+        base = f"≈ {saved_s // 30} reels · {pings} fake nudges"
+    elif saved_s < 7200:
+        base = f"≈ {saved_s / 240:.1f} coffees · {saved_s / 1200:.1f} power naps"
+    else:
+        base = f"≈ {saved_s / 1320:.1f} sitcom eps · {saved_s / 240:.0f} coffees"
+    return f"{base} · {streak}d streak" if streak >= 2 else base
+
+
+@dataclass
+class StatsTracker:
+    """Tracks daily away saves, active cover time, pings, and longest escape."""
+
+    # YYYY-MM-DD -> [saves, saved_ms, pings, longest_ms]
+    days: dict[str, list[int]] = field(default_factory=dict)
+    _session_counted: bool = False
+    _session_ms: int = 0
+    dirty: bool = False
+
+    def _bucket(self, day_key: str) -> list[int]:
+        return self.days.setdefault(day_key, [0, 0, 0, 0])
+
+    def prune(self, today: date | None = None) -> None:
+        cutoff = ((today or date.today()) - timedelta(days=STATS_RETENTION_DAYS - 1)).isoformat()
+        stale = [k for k in self.days if k < cutoff]
+        for key in stale:
+            del self.days[key]
+        if stale:
+            self.dirty = True
+
+    def load(self, raw: str, today: date | None = None) -> None:
+        self.days = {}
+        self.end_session()
+        self.dirty = False
+        if not raw:
+            return
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(data, dict):
+            return
+        for key, val in data.items():
+            try:
+                date.fromisoformat(key)
+            except (TypeError, ValueError):
+                continue
+            if (
+                isinstance(val, list)
+                and len(val) == 4
+                and all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in val)
+            ):
+                self.days[key] = list(val)
+        self.prune(today)
+
+    def dump(self) -> str:
+        self.dirty = False
+        return json.dumps(self.days, separators=(",", ":"), sort_keys=True)
+
+    def record_action(self, day_key: str) -> None:
+        bucket = self._bucket(day_key)
+        if not self._session_counted:
+            bucket[0] += 1
+            self._session_counted = True
+            self._session_ms = 0
+        bucket[2] += 1
+        self.dirty = True
+
+    def tick(self, day_key: str, dt_ms: int, active: bool) -> None:
+        if not active:
+            self.end_session()
+            return
+        if not self._session_counted:
+            return
+        # Cap step so sleep/hibernate gaps never fabricate hours of saved time.
+        step = max(0, min(10_000, int(dt_ms)))
+        if step == 0:
+            return
+        bucket = self._bucket(day_key)
+        bucket[1] += step
+        self._session_ms += step
+        if self._session_ms > bucket[3]:
+            bucket[3] = self._session_ms
+        self.dirty = True
+
+    def end_session(self) -> None:
+        self._session_counted = False
+        self._session_ms = 0
+
+    def summary(self, range_key: str = "day", today: date | None = None) -> dict[str, object]:
+        ref = today or date.today()
+        norm_key = range_key if range_key in ("day", "week", "month") else "day"
+        span = {"day": 1, "week": 7, "month": 30}[norm_key]
+
+        saves = 0
+        saved_ms = 0
+        pings = 0
+        longest_ms = 0
+        for i in range(span):
+            bucket = self.days.get((ref - timedelta(days=i)).isoformat())
+            if bucket is None:
+                continue
+            saves += bucket[0]
+            saved_ms += bucket[1]
+            pings += bucket[2]
+            if bucket[3] > longest_ms:
+                longest_ms = bucket[3]
+
+        streak = 0
+        cursor = ref if self.days.get(ref.isoformat(), [0])[0] > 0 else ref - timedelta(days=1)
+        while self.days.get(cursor.isoformat(), [0])[0] > 0:
+            streak += 1
+            cursor -= timedelta(days=1)
+
+        bar_days = 30 if norm_key == "month" else 7
+        bars: list[tuple[str, float]] = []
+        for i in range(bar_days - 1, -1, -1):
+            d = ref - timedelta(days=i)
+            bucket = self.days.get(d.isoformat())
+            label = _WEEKDAY_LETTERS[d.weekday()] if bar_days == 7 else ""
+            bars.append((label, (bucket[1] / 1000.0) if bucket is not None else 0.0))
+
+        saved_s = saved_ms // 1000
+        longest_s = longest_ms // 1000
+        if saves <= 0:
+            headline = {
+                "day": "No escapes today. Did you actually work?",
+                "week": "Zero escapes in 7 days. Blink twice for help.",
+                "month": "Zero escapes in 30 days. Absolute machine.",
+            }[norm_key]
+        else:
+            times = "once" if saves == 1 else f"{saves} times"
+            period = {"day": "today", "week": "this week", "month": "this month"}[norm_key]
+            headline = f"You dipped {times} {period} — saved your ass for {format_duration(saved_s)}."
+
+        return {
+            "range": norm_key,
+            "saves": saves,
+            "saved_s": saved_s,
+            "pings": pings,
+            "longest_s": longest_s,
+            "streak": streak,
+            "bars": bars,
+            "rank": get_stats_rank(saves, saved_s),
+            "headline": headline,
+            "receipt": get_stats_receipt(saved_s, pings, streak),
+        }

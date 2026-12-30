@@ -54,7 +54,7 @@ jobs:
         shell: pwsh
         run: python -m unittest -v
 
-      - name: Build InfMouse.exe and InfMouseSetup.exe
+      - name: Build InfMouseSetup.exe
         if: steps.check.outputs.exists != 'true' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
@@ -78,8 +78,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ steps.ver.outputs.tag }}" `
-            dist/InfMouseSetup.exe `
-            dist/InfMouse.exe `
+            "app setup/InfMouseSetup.exe" `
             --title "InfMouse ${{ steps.ver.outputs.tag }}" `
             --notes-file RELEASE_NOTES.md `
             --target "${{ github.sha }}"
