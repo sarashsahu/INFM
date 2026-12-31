@@ -2239,8 +2239,8 @@ class InfMouseWindow(QWidget):
         self._refresh_ui(idle_ms=get_idle_info()[0])
 
     def _toggle_tune(self) -> None:
-        visible = not self._tune_card.isVisible()
-        if visible and self._stats_card.isVisible():
+        visible = self._tune_card.isHidden()
+        if visible and not self._stats_card.isHidden():
             self._stats_card.hide()
             self._stats_strip_arrow.setText("Stats ▾")
         self._tune_card.setVisible(visible)
@@ -2248,8 +2248,8 @@ class InfMouseWindow(QWidget):
         self.adjustSize()
 
     def _toggle_stats(self) -> None:
-        visible = not self._stats_card.isVisible()
-        if visible and self._tune_card.isVisible():
+        visible = self._stats_card.isHidden()
+        if visible and not self._tune_card.isHidden():
             self._tune_card.hide()
             self._tune_btn.setText("Tune ▾")
         self._stats_card.setVisible(visible)
@@ -2279,7 +2279,7 @@ class InfMouseWindow(QWidget):
             else:
                 self._stats_strip_text.setText(f"Saved {today_saves}× today · {format_duration(today_saved_s)}")
 
-        if not self._stats_card.isVisible():
+        if self._stats_card.isHidden():
             return
 
         for key, btn in self._stats_tab_btns.items():
