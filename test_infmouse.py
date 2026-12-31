@@ -231,8 +231,8 @@ class WindowUiTests(unittest.TestCase):
             infm_app, window = self._make_window(settings_path)
             try:
                 self.assertEqual(window.windowTitle(), "INFM")
-                self.assertEqual(window.size().width(), 320)
-                self.assertEqual(window.size().height(), 398)
+                self.assertEqual(window.size().width(), 296)
+                self.assertEqual(window.size().height(), 364)
                 self.assertTrue(window._is_still_mode())
                 self.assertFalse(window.windowIcon().isNull())
                 watching_key = window.windowIcon().pixmap(64, 64).cacheKey()
@@ -290,7 +290,7 @@ class WindowUiTests(unittest.TestCase):
                 win1._idle_spin.setValue(25)
                 win1._interval_spin.setValue(12)
                 win1._radius_spin.setValue(42)
-                self.assertEqual(win1._theme_key, "rainbow")
+                self.assertEqual(win1._theme_key, "mint")
                 win1._swatch_btns["rose"].click()
                 self.assertEqual(win1._theme_key, "rose")
                 self.assertTrue(win1._swatch_btns["rose"].property("selected"))
@@ -545,6 +545,28 @@ class WindowUiTests(unittest.TestCase):
                 self.assertNotEqual(
                     infmouse_app.make_taskbar_overlay_image(MoverState.ACTIVE).constBits().asstring(16 * 16 * 4),
                     infmouse_app.make_taskbar_overlay_image(MoverState.WATCHING).constBits().asstring(16 * 16 * 4),
+                )
+                # Switching theme updates tray icon & taskbar overlay dynamically (including Prism rainbow).
+                self.assertNotEqual(
+                    infmouse_app.make_taskbar_overlay_image(MoverState.ACTIVE, theme_key="mint").constBits().asstring(16 * 16 * 4),
+                    infmouse_app.make_taskbar_overlay_image(MoverState.ACTIVE, theme_key="rose").constBits().asstring(16 * 16 * 4),
+                )
+                self.assertNotEqual(
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="mint").pixmap(32, 32).cacheKey(),
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="rainbow").pixmap(32, 32).cacheKey(),
+                )
+                # Full-color ACTIVE icons differ across themes, and Prism cycles smoothly with hue_deg.
+                self.assertNotEqual(
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="mint").pixmap(32, 32).toImage().constBits().asstring(32 * 32 * 4),
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="rose").pixmap(32, 32).toImage().constBits().asstring(32 * 32 * 4),
+                )
+                self.assertNotEqual(
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="rainbow", hue_deg=0).pixmap(32, 32).toImage().constBits().asstring(32 * 32 * 4),
+                    infmouse_app.make_tray_icon(MoverState.ACTIVE, theme_key="rainbow", hue_deg=120).pixmap(32, 32).toImage().constBits().asstring(32 * 32 * 4),
+                )
+                self.assertNotEqual(
+                    infmouse_app.make_taskbar_overlay_image(MoverState.ACTIVE, theme_key="rainbow", hue_deg=0).constBits().asstring(16 * 16 * 4),
+                    infmouse_app.make_taskbar_overlay_image(MoverState.ACTIVE, theme_key="rainbow", hue_deg=120).constBits().asstring(16 * 16 * 4),
                 )
                 self.assertGreater(win_input.register_window_message("TaskbarButtonCreated"), 0)
 

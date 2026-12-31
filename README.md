@@ -1,29 +1,50 @@
-<img src="assets/logo.png" width="76" alt="INFM logo" />
+<p align="center">
+  <img src="assets/logo.png" width="72" alt="INFM logo" />
+</p>
 
-# INFM
+<h1 align="center">INFM</h1>
 
-A lightweight Windows pocket-hardware utility that keeps your session awake only when you step away — with a side-by-side sliding **DIAL / STATS / TUNE** deck.
+<p align="center">
+  A tiny, fun Windows app that keeps your PC awake only when you step away — with live escape stats.
+  <br />
+  <a href="https://github.com/sarashsahu/infmouse-mousemover/releases/latest"><strong>Download INFMSetup.exe (v3.1) →</strong></a>
+</p>
 
-## Release Notes
+<p align="center">
+  <img src="assets/screenshot_dial.png" width="230" alt="INFM Dial view" />
+  &nbsp;
+  <img src="assets/screenshot_stats.png" width="230" alt="INFM Stats view" />
+  &nbsp;
+  <img src="assets/screenshot_tune.png" width="230" alt="INFM Tune view" />
+</p>
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v3.0** changelog (renamed from InfMouse to **INFM**, warm matte hardware redesign, `220 ms` side-by-side sliding views, live dial stopwatch, thermal-receipt stats, and one-time settings/startup migration).
+## What It Does
 
-## Features
+- **Watches quietly, steps in automatically** — Activates after your idle timer runs out, and stops the moment you move the mouse or type.
+- **Still or Orbit** — Keep your cursor still (zero-move OS ping, default) or let it glide gently in a small circle and return where it started.
+- **Live woven `∞` track** — Fills up while watching, orbits a glowing comet while keeping you awake, and shows status right in your taskbar and system tray.
+- **Fun escape stats** — Slide over to **STATS** for **Day / Week / Month** totals, streaks, ranks, a hoverable bar chart, and receipt-style conversions (all stored locally).
+- **Hands-off** — Pauses on Windows lock and resumes on unlock, supports a global hotkey, starts minimized with Windows, and updates from GitHub Releases.
 
-- **Auto & Manual trigger modes** — `Auto` (default) watches `GetLastInputInfo` (`250 ms` poll) and yields immediately when you move the mouse (`> 3 px`) or type; `Manual` locks to **Keep Still** and runs only when you start/stop it from the orb, tray, or hotkey.
-- **Keep Still mode (default)** — Resets the Windows idle timer with zero-displacement `SendInput` (`dx=0, dy=0`) and `SetThreadExecutionState` (`ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED`) without moving your cursor.
-- **Gentle Move mode** — Optional smoothstep ease-in-out circular cursor paths (`24–34` steps at `16 ms` intervals) with configurable radius (`8–150 px`, default `28 px`), clamped to the current monitor via `MonitorFromPoint` + `GetMonitorInfoW`, always returning cleanly to the original cursor position with `±35%` interval jitter.
-- **Global hotkey** — Pause or resume from anywhere using `Ctrl + Alt + M`, `Ctrl + Shift + M`, `Ctrl + Alt + P`, or `Ctrl + Shift + Space` (persists your choice; falls back cleanly to `No hotkey` if all presets are occupied).
-- **UIPI / OS-block awareness** — Checks `SendInput` return values and surfaces `OS blocked input · retrying` instead of counting failed pings when an elevated window or lock screen blocks synthetic input.
-- **Lock-screen pause & auto-resume** — Subscribes to Windows session notifications (`WM_WTSSESSION_CHANGE`); stops immediately when the PC locks (`WTS_SESSION_LOCK`) and resumes your previous active/watching state as soon as you unlock (`WTS_SESSION_UNLOCK`).
-- **Live taskbar & tray status icons** — Updates both the system tray icon and Windows taskbar button (via explicit `AppUserModelID`, multi-DPI `16–64 px` icons, and `ITaskbarList3` overlay badges): sky-blue ring while **Watching**, bright emerald green while **Awake**, and muted slate while **Paused**, plus a custom dial with **6 dial colors** (`Prism`, `Emerald`, `Electric`, `Neon Rose`, `Solar`, `Ultraviolet`).
-- **In-app GitHub auto-updater** — Checks `sarashsahu/infmouse-mousemover` GitHub Releases automatically (`4 s` after startup and every `12 h`, plus **Tray → Check for Updates**); clicking **Update Now** downloads the setup inside the app with live progress, verifies SHA-256 + PE signature/host integrity, installs silently, and relaunches INFM automatically.
-- **Fun escape stats (`DAY / WEEK / MONTH`)** — Fixed-size **STATS** screen (slides in beside **DIAL**) with a hero cover-time readout, stepped `7d`/`30d` bar chart with hover tooltips, `ESCAPES / LONGEST / STREAK` readouts, cheeky ranks, and a thermal-receipt conversion line (stored for 90 days under `stats_daily` in `QSettings("INFM", "INFM")`, auto-migrated once from legacy `InfMouse`).
-- **System tray, persistence & single instance** — Remembers mode, timings, dial color, and hotkey via `QSettings`, minimizes to the tray on close, supports `--minimized` / **Start with Windows** (`HKCU\...\Run`), and raises the existing window if launched a second time.
+## Install
 
-## Quick Start
+Download **`INFMSetup.exe`** from the [latest release](https://github.com/sarashsahu/infmouse-mousemover/releases/latest) and run it (Windows 10 / 11).
 
-Requires **Windows 10 / 11** and **Python 3.10+**.
+Upgrading from **InfMouse**? Your settings and stats copy over automatically on first launch.
+
+## Quick Controls
+
+| Control | What it does |
+| --- | --- |
+| **Tap the `∞` loop** | Pause / resume (`Auto`) or start / stop (`Manual`) |
+| **Still / Orbit** | Zero-move ping vs. gentle circular cursor move (`Auto` only) |
+| **Auto / Manual** | Idle-triggered wake vs. manual on/off switch |
+| **Global hotkey** | Pause or resume from anywhere (default `Ctrl + Alt + M`) |
+| **Close (`×`)** | Tucks INFM into the system tray (**Quit** exits completely) |
+
+Use **`←` / `→`** arrow keys or the bottom rail (**`DIAL` · `STATS` · `TUNE`**) to slide between views.
+
+## Run From Source
 
 ```powershell
 python -m venv .venv
@@ -32,13 +53,13 @@ pip install -r requirements.txt
 python app.py
 ```
 
-To launch minimized to the system tray (also used by Windows startup):
+Run tests:
 
 ```powershell
-pythonw app.py --minimized
+python -m unittest -v
 ```
 
-### Build standalone `.exe` and Windows installer
+Build the installer (requires PyInstaller and Inno Setup 6):
 
 ```powershell
 pip install pyinstaller
@@ -46,125 +67,10 @@ python build_exe.py
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer.iss
 ```
 
-This builds the intermediate `dist\INFM.exe` and outputs the dark-themed setup wizard `app setup\INFMSetup.exe` (v3.0) (stops any running `INFM.exe` or legacy `InfMouse.exe`, removes any previous installed version automatically, adds Start Menu & Desktop shortcuts, optional Windows startup `--minimized`, and standard *Installed apps* uninstaller). On first launch, `INFM.exe` also registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`INFM`) with `--minimized` (toggleable anytime from **TUNE → Launch on boot** or the tray menu).
+This outputs `app setup\INFMSetup.exe`.
 
-## Controls & Settings
+## License & Feedback
 
-| Control | Action / Range | Default |
-| --- | --- | --- |
-| **Infinity orb** | Toggle `Watching`/`Sleeping` (`Auto`) or `Start`/`Stop` (`Manual`) | `Watching` |
-| **Keep Still / Gentle Move** | Switch between zero-move pings and circular glides (`Auto` only) | `Keep Still` |
-| **Auto / Manual** | Idle-triggered auto wake vs. explicit manual start/stop | `Auto` |
-| **Idle wait** (`Tune`) | `3–600 s` of inactivity before activating (`Auto` mode) | `15 s` |
-| **Interval** (`Tune`) | `2–300 s` base cadence (`±35%` jitter) | `8 s` |
-| **Circle radius** (`Tune`) | `8–150 px` loop radius (`Gentle Move` mode) | `28 px` |
-| **Dial color** (`TUNE`) | `Prism` (animated rainbow), `Acid Mint`, `Volt`, `Coral`, `Amber`, `Grape` | `Prism` |
-| **Hotkey chip** (`TUNE`) | Cycle `HOTKEY_PRESETS` (or retry if `No hotkey`) | `Ctrl + Alt + M` |
-| **Launch on boot** (`TUNE` / Tray) | Register/remove `HKCU\...\Run\INFM` entry (`--minimized`) | `On` for `.exe` |
-| **Feedback ↗** (`TUNE`) | Open `mailto:sarashsahu.me@gmail.com` for improvements | `INFM v3.0` |
-| **Tray / Close button** | Minimize to system tray (`Quit` exits completely) | — |
+Released under the [MIT License](LICENSE.txt). No telemetry — settings and stats stay locally under `HKCU\Software\INFM\INFM`.
 
-Settings are saved automatically via `QSettings("INFM", "INFM")` (Windows Registry under `HKCU\Software\INFM\INFM`, copied once from `InfMouse` if present).
-
-## How It Works
-
-```text
-  [Watching] ──(idle_ms >= Idle wait)──▶ [Active]
-      ▲                                     │
-      └────(cursor > 3px or key tick)───────┘
-                         │
-            (Orb click / Global hotkey)
-                         ▼
-                     [Paused]
-```
-
-- While `Watching`, the outer ring fills toward your configured `Idle wait`.
-- While `Active`, `SetThreadExecutionState` keeps the system and display awake and INFM sends either a zero-displacement mouse ping (`Still`) or a circular glide back to the starting point (`Orbit`) every jittered interval.
-- The moment you touch the mouse or keyboard, `IdleStateTracker` drops back to `Watching`.
-
-## Code Snippets
-
-### Track idle state transitions (`motion.py`)
-
-```python
-import random
-from motion import IdleStateTracker, MoverState
-
-tracker = IdleStateTracker()
-rng = random.Random(42)
-
-# Stay watching before threshold
-assert not tracker.evaluate(
-    now_ms=1000, idle_ms=5000, input_tick=100, cursor_pos=(500, 500), idle_threshold_s=15
-)
-assert tracker.state == MoverState.WATCHING
-
-# Reach threshold -> becomes ACTIVE and requests first keep-awake action
-assert tracker.evaluate(
-    now_ms=2000, idle_ms=15000, input_tick=100, cursor_pos=(500, 500), idle_threshold_s=15
-)
-tracker.note_self_move_finished(
-    now_ms=2250, cursor_pos=(520, 512), input_tick=200, base_interval_s=8, rng=rng
-)
-
-# User moves cursor > 3px -> immediately yields back to WATCHING
-assert not tracker.evaluate(
-    now_ms=2500, idle_ms=0, input_tick=200, cursor_pos=(540, 512), idle_threshold_s=15
-)
-assert tracker.state == MoverState.WATCHING
-```
-
-### Generate a monitor-clamped circular cursor path (`motion.py` + `win_input.py`)
-
-```python
-import random
-from motion import generate_circle_path
-from win_input import get_cursor_pos, get_monitor_bounds_at
-
-rng = random.Random(7)
-pos = get_cursor_pos()
-bounds = get_monitor_bounds_at(*pos)  # (left, top, right, bottom) of current monitor
-path = generate_circle_path(pos, radius=28, bounds=bounds, steps=28, rng=rng)
-print(f"Start & End: {pos} -> {path[-1]} ({len(path)} steps)")
-```
-
-### Query Windows idle time & send a zero-move ping (`win_input.py`)
-
-```python
-from win_input import get_idle_info, send_zero_move, set_keep_awake
-
-idle_ms, last_tick = get_idle_info()
-print(f"OS idle: {idle_ms} ms (tick={last_tick})")
-
-set_keep_awake(True)
-ok = send_zero_move()  # False if blocked by UIPI (e.g. elevated window focused)
-print("Ping sent:", ok)
-set_keep_awake(False)
-```
-
-## Project Structure
-
-- `app.py` — PyQt6 window, `MouseHeroButton` dial, live taskbar & tray icons, `CleanCheckBox`, GitHub Releases update checker, `QSettings` persistence, single-instance IPC, and native Win32 hotkey/session/taskbar filter
-- `motion.py` — Smoothstep circular (`generate_circle_path`) & cubic Bezier path generators, `pick_natural_target`, and `IdleStateTracker`
-- `win_input.py` — Win32 `ctypes` bindings (`GetLastInputInfo`, `MonitorFromPoint`, `GetMonitorInfoW`, `SendInput`, `SetThreadExecutionState`, `RegisterHotKey`, `WTSRegisterSessionNotification`, and `ITaskbarList3` `TaskbarOverlay`)
-- `test_infmouse.py` — Unit and PyQt6 UI tests
-- `build_exe.py` — Size-optimized PyInstaller build script that prunes unused Qt6/stdlib binaries
-- `installer.iss` / `version_info.txt` — Dark-themed Inno Setup 6 installer (`INFMSetup.exe`) and Windows PE version metadata
-- `assets/logo.png`, `assets/wizard_banner.png`, `InfMouse.ico` — Circular logo, dark setup banner, and multi-resolution Windows icon
-- `RELEASE_NOTES.md` — Changelog and release highlights for INFM v3.0
-- `requirements.txt` — Python dependencies (`PyQt6`)
-
-## Troubleshooting
-
-- **`OS blocked input · retrying`**: Windows UIPI prevents a standard-privilege process from calling `SendInput` while an elevated (Administrator) window or the lock screen has focus. `SetThreadExecutionState` still prevents sleep/display-off, or you can run INFM from an elevated terminal if needed.
-- **`No hotkey`**: All four preset shortcuts are already registered by other apps. Click the bottom-left hotkey chip to retry after freeing one.
-
-## Tests
-
-```powershell
-python -m unittest -v
-```
-
-## Author & Feedback
-
-Copyright © 2026 **sarashsahu** — suggestions and improvements: [sarashsahu.me@gmail.com](mailto:sarashsahu.me@gmail.com)
+Changelog: [RELEASE_NOTES.md](RELEASE_NOTES.md) · Feedback: [sarashsahu.me@gmail.com](mailto:sarashsahu.me@gmail.com)

@@ -1,5 +1,23 @@
 # Release Notes
 
+## INFM v3.1 (2026-12-31)
+
+### Highlights
+
+- **New Unified ∞-Pointer Logo & Tray Icons (`app.py`, `assets/logo.png`, `InfMouse.ico`)**
+  - Replaced the stacked icon with a matte squircle keycap where the bone `∞` ribbon ends in a state-colored pointer arrow.
+- **Giant Woven ∞ Hero & Compact `296 × 364 px` Shell (`app.py`)**
+  - Live figure-8 track traces progress while watching, orbits a smooth comet while awake, and trims ~24×34 px overall.
+- **Polished Setup Wizard (`installer.iss`, `LICENSE.txt`)**
+  - Added MIT license agreement step, clickable footer feedback link, and exact `#2b2b2b` header logo blend.
+
+### Verification
+
+- Automated test suite: `18/18` tests passing via `py -m unittest -v`.
+- Built `dist\INFM.exe` via `py build_exe.py` and compiled `app setup\INFMSetup.exe` with Inno Setup 6.7.3.
+
+---
+
 ## INFM v3.0 (2026-12-31)
 
 ### Highlights
