@@ -1,5 +1,24 @@
 # Release Notes
 
+## INFM v3.0 (2026-12-31)
+
+### Highlights
+
+- **Complete Pocket-Hardware Redesign (`app.py`)**
+  - Rebuilt the UI in warm matte obsidian (`#111110` / `#1b1b19`) with bone typography, mono readouts, a live LED dot, and 6 vivid dial palettes (`Prism`, `Acid Mint`, `Volt`, `Coral`, `Amber`, `Grape`).
+- **Side-by-Side Sliding Views (`DIAL` | `STATS` | `TUNE`)**
+  - Fixed `320 × 398 px` shell with smooth `220 ms` horizontal sliding transitions, a sliding bottom nav rail, and `←`/`→` keyboard navigation — no more window height jumping or duplicate titlebar buttons.
+  - Upgraded **DIAL** with a live countdown/escape stopwatch and compact flip-chips; upgraded **STATS** with a huge hero timer, stepped hover-tooltip bars, flat 3-column metrics, and a dotted receipt readout.
+- **Renamed to INFM & Clean Upgrade Migration (`app.py`, `win_input.py`, `installer.iss`)**
+  - Renamed app, executable (`INFM.exe`), and installer (`INFMSetup.exe`), kept the same Inno Setup `AppId`, and added one-time migration from legacy `InfMouse` `QSettings` and Windows startup entries.
+
+### Verification
+
+- Automated test suite: `18/18` tests passing via `py -m unittest -v` (Python 3.15, PyQt6 6.12.2).
+- Built `dist\INFM.exe` via `py build_exe.py` and compiled `app setup\INFMSetup.exe` with Inno Setup 6.7.3.
+
+---
+
 ## InfMouse v2.5 (2026-12-31)
 
 ### Highlights

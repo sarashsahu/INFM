@@ -215,11 +215,11 @@ class WindowUiTests(unittest.TestCase):
 
     def _make_window(self, settings_path: str, startup_subkey: str | None = None, check_updates: bool = False):
         from PyQt6.QtCore import QSettings
-        import app as infmouse_app
+        import app as infm_app
 
         settings = QSettings(settings_path, QSettings.Format.IniFormat)
-        subkey = startup_subkey or f"Software\\InfMouseTest_{os.getpid()}"
-        return infmouse_app, infmouse_app.InfMouseWindow(
+        subkey = startup_subkey or f"Software\\INFMTest_{os.getpid()}"
+        return infm_app, infm_app.INFMWindow(
             settings=settings,
             startup_subkey=subkey,
             check_updates=check_updates,
@@ -227,15 +227,18 @@ class WindowUiTests(unittest.TestCase):
 
     def test_window_widgets_and_state_rendering(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            settings_path = os.path.join(tmpdir, "infmouse.ini")
-            infmouse_app, window = self._make_window(settings_path)
+            settings_path = os.path.join(tmpdir, "infm.ini")
+            infm_app, window = self._make_window(settings_path)
             try:
+                self.assertEqual(window.windowTitle(), "INFM")
+                self.assertEqual(window.size().width(), 320)
+                self.assertEqual(window.size().height(), 398)
                 self.assertTrue(window._is_still_mode())
                 self.assertFalse(window.windowIcon().isNull())
                 watching_key = window.windowIcon().pixmap(64, 64).cacheKey()
-                self.assertTrue(window._tune_card.isHidden())
-                window._tune_btn.click()
-                self.assertFalse(window._tune_card.isHidden())
+                self.assertEqual(window._deck.index, 0)
+                window._nav_rail.buttons[2].click()
+                self.assertEqual(window._deck.index, 2)
 
                 self.assertEqual(window._idle_spin.value(), 15)
                 window._idle_spin._plus.click()
@@ -248,22 +251,23 @@ class WindowUiTests(unittest.TestCase):
                 window._refresh_ui(idle_ms=0)
                 active_key = window.windowIcon().pixmap(64, 64).cacheKey()
                 self.assertNotEqual(watching_key, active_key)
-                self.assertEqual(window._hero_title.text(), "Keeping PC awake")
+                self.assertEqual(window._hero_timer.text(), "00:00")
                 self.assertIn("2 pings", window._hero_sub.text())
                 self.assertFalse(window._step_timer.isActive())
 
-                window._move_btn.click()
+                window._mode_chip.click()
                 self.assertFalse(window._is_still_mode())
+                self.assertIn("Orbit", window._mode_chip.text())
                 window._hero_btn.push_offset(20, -15)
                 window._refresh_ui(idle_ms=0)
                 self.assertIn("2 moves", window._hero_sub.text())
                 self.assertFalse(window.grab().isNull())
 
                 window._hero_btn.click()
-                self.assertEqual(window._hero_title.text(), "Sleeping")
+                self.assertEqual(window._hero_timer.text(), "PAUSED")
 
-                self.assertIn(f"v{infmouse_app.APP_VERSION}", window._about_label.text())
-                self.assertIn("sarashsahu", window._about_label.text())
+                self.assertEqual(window._about_label.text(), f"INFM v{infm_app.APP_VERSION}")
+                self.assertIn("Sarash Sahu", window._feedback_btn.text())
                 with mock.patch("PyQt6.QtGui.QDesktopServices.openUrl") as open_url:
                     window._feedback_btn.click()
                 open_url.assert_called_once()
@@ -272,22 +276,21 @@ class WindowUiTests(unittest.TestCase):
                 window.quit_app()
 
     def test_settings_persistence_and_close_to_tray(self) -> None:
+        from PyQt6.QtCore import QSettings
         from PyQt6.QtGui import QCloseEvent
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            settings_path = os.path.join(tmpdir, "infmouse.ini")
-            _, win1 = self._make_window(settings_path)
+            settings_path = os.path.join(tmpdir, "infm.ini")
+            infm_app, win1 = self._make_window(settings_path)
             try:
                 self.assertTrue(win1._is_still_mode())
                 self.assertFalse(win1._radius_spin.isEnabled())
-                win1._move_btn.click()
+                win1._mode_chip.click()
                 self.assertTrue(win1._radius_spin.isEnabled())
                 win1._idle_spin.setValue(25)
                 win1._interval_spin.setValue(12)
                 win1._radius_spin.setValue(42)
                 self.assertEqual(win1._theme_key, "rainbow")
-                win1._theme_btn.click()
-                self.assertEqual(win1._theme_key, "mint")
                 win1._swatch_btns["rose"].click()
                 self.assertEqual(win1._theme_key, "rose")
                 self.assertTrue(win1._swatch_btns["rose"].property("selected"))
@@ -311,6 +314,17 @@ class WindowUiTests(unittest.TestCase):
             finally:
                 win2.quit_app()
 
+            # One-time migration copies legacy InfMouse settings/stats into an empty INFM store.
+            legacy = QSettings(os.path.join(tmpdir, "legacy.ini"), QSettings.Format.IniFormat)
+            legacy.setValue("theme", "mint")
+            legacy.setValue("idle_wait", 44)
+            legacy.sync()
+            target = QSettings(os.path.join(tmpdir, "new.ini"), QSettings.Format.IniFormat)
+            self.assertTrue(infm_app._migrate_legacy_settings(target, legacy=legacy))
+            self.assertEqual(target.value("theme", type=str), "mint")
+            self.assertEqual(target.value("idle_wait", type=int), 44)
+            self.assertFalse(infm_app._migrate_legacy_settings(target, legacy=legacy))
+
     def test_send_input_failure_and_hotkey_unavailable(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             settings_path = os.path.join(tmpdir, "infmouse.ini")
@@ -333,8 +347,8 @@ class WindowUiTests(unittest.TestCase):
                 self.assertFalse(window._input_blocked)
                 self.assertEqual(window._tracker.moves_done, 1)
 
-                # Gentle Move failure aborts glide without leaving ACTIVE state.
-                window._move_btn.click()
+                # Orbit failure aborts glide without leaving ACTIVE state.
+                window._mode_chip.click()
                 window._pending_path = [(510, 510), (520, 520)]
                 window._expected_step_pos = (500, 500)
                 with mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
@@ -390,12 +404,14 @@ class WindowUiTests(unittest.TestCase):
                 finally:
                     win.quit_app()
 
-                # Frozen (.exe) first run auto-enables startup once.
+                # Frozen (.exe) first run auto-enables startup once and removes legacy InfMouse Run key.
+                win_input.set_autostart_enabled(True, command='"C:\\Old\\InfMouse.exe"', value_name="InfMouse", subkey=subkey)
                 frozen_settings = os.path.join(tmpdir, "frozen.ini")
                 with mock.patch.object(sys, "frozen", True, create=True):
                     _, frozen_win = self._make_window(frozen_settings, startup_subkey=subkey)
                     try:
                         self.assertTrue(win_input.is_autostart_enabled(subkey=subkey))
+                        self.assertFalse(win_input.is_autostart_enabled(value_name="InfMouse", subkey=subkey))
                         self.assertTrue(frozen_win._startup_chk.isChecked())
                     finally:
                         frozen_win.quit_app()
@@ -412,16 +428,16 @@ class WindowUiTests(unittest.TestCase):
             try:
                 self.assertFalse(win1._tracker.manual_mode)
                 self.assertTrue(win1._idle_spin.isEnabled())
-                win1._move_btn.click()
+                win1._mode_chip.click()
                 self.assertFalse(win1._is_still_mode())
 
-                win1._manual_btn.click()
+                win1._trigger_chip.click()
                 self.assertTrue(win1._tracker.manual_mode)
                 self.assertTrue(win1._is_still_mode())
-                self.assertFalse(win1._move_btn.isEnabled())
+                self.assertFalse(win1._mode_chip.isEnabled())
                 self.assertFalse(win1._radius_spin.isEnabled())
                 self.assertFalse(win1._idle_spin.isEnabled())
-                self.assertEqual(win1._hero_title.text(), "Manual standby")
+                self.assertEqual(win1._hero_timer.text(), "READY")
                 self.assertTrue(win1._tray_manual_action.isChecked())
 
                 # Clicking the orb in Manual mode starts keep-awake immediately.
@@ -435,14 +451,14 @@ class WindowUiTests(unittest.TestCase):
                 # Clicking again stops back to Manual standby.
                 win1._hero_btn.click()
                 self.assertEqual(win1._tracker.state, MoverState.PAUSED)
-                self.assertEqual(win1._hero_title.text(), "Manual standby")
+                self.assertEqual(win1._hero_timer.text(), "READY")
             finally:
                 win1.quit_app()
 
             _, win2 = self._make_window(settings_path)
             try:
                 self.assertTrue(win2._tracker.manual_mode)
-                self.assertEqual(win2._hero_title.text(), "Manual standby")
+                self.assertEqual(win2._hero_timer.text(), "READY")
             finally:
                 win2.quit_app()
 
@@ -456,7 +472,7 @@ class WindowUiTests(unittest.TestCase):
                 win.on_session_lock_changed(True)
                 self.assertTrue(win._session_locked)
                 self.assertEqual(win._tracker.state, MoverState.PAUSED)
-                self.assertEqual(win._hero_title.text(), "Session locked")
+                self.assertEqual(win._hero_timer.text(), "LOCKED")
                 self.assertFalse(win._awake_flag)
 
                 win.on_session_lock_changed(False)
@@ -471,7 +487,7 @@ class WindowUiTests(unittest.TestCase):
                 self.assertEqual(win._tracker.state, MoverState.PAUSED)
 
                 # Manual mode ACTIVE -> stops on lock -> immediately restarts ACTIVE on unlock.
-                win._manual_btn.click()
+                win._trigger_chip.click()
                 with mock.patch.object(infmouse_app, "get_idle_info", return_value=(0, 100)), \
                      mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(300, 300)), \
                      mock.patch.object(infmouse_app, "send_zero_move", return_value=True):
@@ -697,62 +713,61 @@ class WindowUiTests(unittest.TestCase):
 
     def test_stats_drawer_tabs_live_tracking_and_persistence(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
-            settings_path = os.path.join(tmpdir, "infmouse.ini")
-            infmouse_app, win1 = self._make_window(settings_path)
+            settings_path = os.path.join(tmpdir, "infm.ini")
+            infm_app, win1 = self._make_window(settings_path)
             try:
-                self.assertTrue(win1._stats_card.isHidden())
-                win1._tune_btn.click()
-                self.assertFalse(win1._tune_card.isHidden())
-                win1._stats_btn.click()
-                self.assertFalse(win1._stats_card.isHidden())
-                self.assertTrue(win1._tune_card.isHidden())
+                self.assertEqual(win1._deck.index, 0)
+                win1._nav_rail.buttons[2].click()
+                self.assertEqual(win1._deck.index, 2)
+                win1._ticket_btn.click()
+                self.assertEqual(win1._deck.index, 1)
                 self.assertEqual(win1._stats_vals["saves"].text(), "0×")
 
                 # Failed OS input must not record a fake save.
-                with mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
-                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
-                     mock.patch.object(infmouse_app, "send_zero_move", return_value=False):
+                with mock.patch.object(infm_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infm_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infm_app, "send_zero_move", return_value=False):
                     win1._on_poll()
                 self.assertEqual(win1._stats_vals["saves"].text(), "0×")
 
                 # Successful away save counts once and accumulates duration across polls.
                 win1._tracker.next_move_at_ms = 0
                 clock = [100.0]
-                with mock.patch.object(infmouse_app.time, "monotonic", side_effect=lambda: clock[0]), \
-                     mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
-                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
-                     mock.patch.object(infmouse_app, "send_zero_move", return_value=True):
+                with mock.patch.object(infm_app.time, "monotonic", side_effect=lambda: clock[0]), \
+                     mock.patch.object(infm_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infm_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infm_app, "send_zero_move", return_value=True):
                     win1._last_stats_ms = 100_000
                     win1._on_poll()
                     clock[0] = 105.0
                     win1._on_poll()
                 self.assertEqual(win1._stats_vals["saves"].text(), "1×")
-                self.assertEqual(win1._stats_vals["saved"].text(), "5s")
-                self.assertIn("Saved 1× today · 5s", win1._stats_strip_text.text())
+                self.assertEqual(win1._stats_hero_val.text(), "5s")
+                self.assertEqual(win1._ticket_val.text(), "1× · 5s")
 
                 # Locking session ends the save so unlocking & re-activating counts as save #2.
                 win1.on_session_lock_changed(True)
                 win1.on_session_lock_changed(False)
-                with mock.patch.object(infmouse_app, "get_idle_info", return_value=(16_000, 100)), \
-                     mock.patch.object(infmouse_app, "get_cursor_pos", return_value=(500, 500)), \
-                     mock.patch.object(infmouse_app, "send_zero_move", return_value=True):
+                with mock.patch.object(infm_app, "get_idle_info", return_value=(16_000, 100)), \
+                     mock.patch.object(infm_app, "get_cursor_pos", return_value=(500, 500)), \
+                     mock.patch.object(infm_app, "send_zero_move", return_value=True):
                     win1._on_poll()
                 self.assertEqual(win1._stats_vals["saves"].text(), "2×")
 
                 win1._stats_tab_btns["week"].click()
-                self.assertEqual(win1._stats_period_lbl.text(), "Last 7d")
+                self.assertEqual(win1._stats_period_lbl.text(), "7 DAYS")
                 win1._stats_tab_btns["month"].click()
-                self.assertEqual(win1._stats_period_lbl.text(), "Last 30d")
+                self.assertEqual(win1._stats_period_lbl.text(), "30 DAYS")
                 self.assertFalse(win1.grab().isNull())
             finally:
                 win1.quit_app()
 
             _, win2 = self._make_window(settings_path)
             try:
-                self.assertIn("Saved 2× today · 5s", win2._stats_strip_text.text())
-                win2._stats_btn.click()
+                self.assertEqual(win2._ticket_val.text(), "2× · 5s")
+                win2._nav_rail.buttons[1].click()
                 self.assertEqual(win2._stats_vals["saves"].text(), "2×")
-                self.assertEqual(win2._stats_vals["saved"].text(), "5s")
+                self.assertEqual(win2._stats_hero_val.text(), "5s")
             finally:
                 win2.quit_app()
 

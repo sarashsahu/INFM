@@ -1,4 +1,4 @@
-"""Build a size-optimized standalone InfMouse.exe by pruning unused Qt6/stdlib bloat."""
+"""Build a size-optimized standalone INFM.exe by pruning unused Qt6/stdlib bloat."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="InfMouse",
+    name="INFM",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -94,7 +94,7 @@ exe = EXE(
 
 def main() -> int:
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
-    spec_path = os.path.join(ROOT, "build", "InfMouse.spec")
+    spec_path = os.path.join(ROOT, "build", "INFM.spec")
     with open(spec_path, "w", encoding="utf-8") as fp:
         fp.write(SPEC_TEMPLATE.format(root=ROOT))
     PyInstaller.__main__.run(["--noconfirm", "--clean", spec_path])

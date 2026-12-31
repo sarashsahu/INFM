@@ -1,4 +1,4 @@
-"""InfMouse: Playful, uncluttered smart keep-awake desktop & tray app."""
+"""INFM: Playful pocket-hardware keep-awake desktop & tray app."""
 
 from __future__ import annotations
 
@@ -21,7 +21,20 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import winreg
 
-from PyQt6.QtCore import QAbstractNativeEventFilter, QPointF, QRectF, QSettings, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import (
+    QAbstractNativeEventFilter,
+    QEasingCurve,
+    QParallelAnimationGroup,
+    QPoint,
+    QPointF,
+    QPropertyAnimation,
+    QRectF,
+    QSettings,
+    Qt,
+    QTimer,
+    QUrl,
+    pyqtSignal,
+)
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtGui import (
     QAction,
@@ -43,16 +56,14 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QMenu,
     QProgressBar,
     QPushButton,
     QSpinBox,
-    QStyle,
-    QStyleOptionButton,
     QSystemTrayIcon,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -85,8 +96,8 @@ from win_input import (
     unregister_session_notification,
 )
 
-APP_VERSION = "2.5"
-APP_AUTHOR = "sarashsahu"
+APP_VERSION = "3.0"
+APP_AUTHOR = "Sarash Sahu"
 FEEDBACK_EMAIL = "sarashsahu.me@gmail.com"
 GITHUB_REPO = "sarashsahu/infmouse-mousemover"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
@@ -96,9 +107,10 @@ _ALLOWED_GITHUB_HOSTS = {
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
 }
-APP_USER_MODEL_ID = "sarashsahu.InfMouse.App"
+APP_USER_MODEL_ID = "INFM.App"
 HOTKEY_ID = 1
-SINGLE_INSTANCE_KEY = "InfMouseSingleInstance"
+SINGLE_INSTANCE_KEY = "INFMSingleInstance"
+LEGACY_STARTUP_VALUE_NAME = "InfMouse"
 HOTKEY_PRESETS: list[tuple[str, int, int]] = [
     ("Ctrl + Alt + M", MOD_CONTROL | MOD_ALT, ord("M")),
     ("Ctrl + Shift + M", MOD_CONTROL | MOD_SHIFT, ord("M")),
@@ -109,53 +121,17 @@ HOTKEY_PRESETS: list[tuple[str, int, int]] = [
 STATE_COLORS = {
     MoverState.ACTIVE: "#34d399",
     MoverState.WATCHING: "#38bdf8",
-    MoverState.PAUSED: "#64748b",
+    MoverState.PAUSED: "#66645c",
 }
 
-# (label, primary_hex, secondary_hex, active_btn_css, check_hex)
+# (label, primary_hex, secondary_hex, active_btn_css, check_hex) — keys kept stable for saved settings.
 THEME_PRESETS: dict[str, tuple[str, str, str, str, str]] = {
-    "rainbow": (
-        "Prism",
-        "#38bdf8",
-        "#ec4899",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0ea5e9, stop:0.5 #8b5cf6, stop:1 #ec4899)",
-        "#a78bfa",
-    ),
-    "mint": (
-        "Emerald",
-        "#34d399",
-        "#06b6d4",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #10b981, stop:1 #06b6d4)",
-        "#34d399",
-    ),
-    "sky": (
-        "Electric",
-        "#38bdf8",
-        "#6366f1",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0284c7, stop:1 #6366f1)",
-        "#38bdf8",
-    ),
-    "rose": (
-        "Neon Rose",
-        "#fb7185",
-        "#c084fc",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #e11d48, stop:1 #a855f7)",
-        "#fb7185",
-    ),
-    "amber": (
-        "Solar",
-        "#fbbf24",
-        "#f97316",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #f59e0b, stop:1 #ea580c)",
-        "#fbbf24",
-    ),
-    "violet": (
-        "Ultraviolet",
-        "#a78bfa",
-        "#f472b6",
-        "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c3aed, stop:1 #db2777)",
-        "#a78bfa",
-    ),
+    "rainbow": ("Prism", "#4ade80", "#f472b6", "#4ade80", "#4ade80"),
+    "mint": ("Acid Mint", "#34d399", "#bef264", "#34d399", "#34d399"),
+    "sky": ("Volt", "#38bdf8", "#818cf8", "#38bdf8", "#38bdf8"),
+    "rose": ("Coral", "#ff6b4a", "#fb7185", "#ff6b4a", "#ff6b4a"),
+    "amber": ("Amber", "#fbbf24", "#fb923c", "#fbbf24", "#fbbf24"),
+    "violet": ("Grape", "#c084fc", "#f472b6", "#c084fc", "#c084fc"),
 }
 
 
@@ -166,253 +142,295 @@ def build_stylesheet(theme_key: str) -> str:
 
 APP_STYLESHEET_TEMPLATE = """
 QWidget#rootWindow {{
-    background-color: #0e1015;
-    color: #f1f5f9;
+    background-color: #111110;
+    color: #f4f1ea;
     font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif;
     font-size: 13px;
 }}
 QPushButton {{
     outline: none;
 }}
-QPushButton:focus {{
-    border-color: #525d75;
+QLabel#statusTag {{
+    color: #8c897f;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 700;
 }}
-QLabel#statusPill {{
-    background-color: #14171f;
-    color: #8b96aa;
-    border: 1px solid #232834;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 0 10px;
+QLabel#statusLed {{
+    background-color: #38bdf8;
+    border-radius: 4px;
 }}
-QLabel#statusPill[badgeState="active"] {{
-    color: #34d399;
+QLabel#statusLed[ledState="active"] {{
+    background-color: #34d399;
 }}
-QLabel#statusPill[badgeState="watching"] {{
-    color: #38bdf8;
+QLabel#statusLed[ledState="watching"] {{
+    background-color: #38bdf8;
 }}
-QLabel#statusPill[badgeState="manual"] {{
-    color: #fbbf24;
+QLabel#statusLed[ledState="manual"] {{
+    background-color: #fbbf24;
 }}
-QLabel#statusPill[badgeState="locked"] {{
-    color: #fb7185;
+QLabel#statusLed[ledState="locked"] {{
+    background-color: #ff6b4a;
 }}
-QLabel#heroTitle {{
-    color: #f8fafc;
-    font-size: 16px;
-    font-weight: 600;
+QLabel#statusLed[ledState="paused"] {{
+    background-color: #57534e;
+}}
+QPushButton#quitLink {{
+    background: transparent;
+    color: #66645c;
+    border: none;
+    border-radius: 5px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 7px;
+}}
+QPushButton#quitLink:hover {{
+    background-color: #2b1815;
+    color: #ff8a70;
+}}
+QLabel#heroTimer {{
+    color: #f4f1ea;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 22px;
+    font-weight: 700;
 }}
 QLabel#heroSub {{
-    color: #8b96aa;
-    font-size: 12px;
+    color: #8c897f;
+    font-size: 11px;
 }}
-QPushButton#topPill, QPushButton#quitPill {{
-    background-color: #171b24;
-    color: #cbd5e1;
-    border: 1px solid #262c3a;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 500;
-    padding: 0 12px;
-}}
-QPushButton#topPill:hover {{
-    color: #f8fafc;
-    border-color: #3a4358;
-    background-color: #1f2430;
-}}
-QPushButton#quitPill:hover {{
-    color: #fda4af;
-    border-color: #5c2631;
-    background-color: #24161a;
-}}
-QPushButton#topPill:pressed, QPushButton#quitPill:pressed {{
-    background-color: #13161e;
-}}
-QPushButton#topPill:disabled {{
-    color: #64748b;
-    border-color: #232834;
-    background-color: #14171f;
-}}
-QFrame#modeSeg {{
-    background-color: #14171f;
-    border: 1px solid #232834;
+QPushButton#flipChip {{
+    background-color: #1b1b19;
+    color: #f4f1ea;
+    border: 1px solid #2f2f2a;
+    border-bottom: 2px solid #262622;
     border-radius: 10px;
-}}
-QPushButton#segBtn {{
-    background-color: transparent;
-    color: #8b96aa;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    font-weight: 500;
-    font-size: 12px;
-    padding: 0 12px;
-}}
-QPushButton#segBtn:hover {{
-    color: #e2e8f0;
-}}
-QPushButton#segBtn[active="true"] {{
-    background-color: #232937;
-    border: 1px solid #363f54;
-    color: #f8fafc;
-    font-weight: 600;
-}}
-QPushButton#segBtn:disabled {{
-    color: #475569;
-}}
-QPushButton#footerChip {{
-    background-color: #171b24;
-    color: #cbd5e1;
-    border: 1px solid #262c3a;
-    border-radius: 8px;
     font-family: "Cascadia Mono", "Consolas", monospace;
-    font-size: 11px;
-    font-weight: 500;
-    padding: 0 12px;
-}}
-QPushButton#footerChip:hover {{
-    border-color: #3a4358;
-    background-color: #1f2430;
-    color: #f8fafc;
-}}
-QPushButton#footerChip:pressed {{
-    background-color: #13161e;
-}}
-QPushButton#tuneBtn, QPushButton#themePill {{
-    background-color: #171b24;
-    color: #cbd5e1;
-    border: 1px solid #262c3a;
-    border-radius: 8px;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     padding: 0 12px;
 }}
-QPushButton#themePill {{
-    padding: 0;
+QPushButton#flipChip:hover {{
+    background-color: #232320;
+    border-color: #46463e;
 }}
-QPushButton#tuneBtn:hover, QPushButton#themePill:hover {{
-    color: #f8fafc;
-    border-color: #3a4358;
-    background-color: #1f2430;
+QPushButton#flipChip:pressed {{
+    background-color: #151513;
+    border-bottom-width: 1px;
 }}
-QPushButton#tuneBtn:pressed, QPushButton#themePill:pressed {{
-    background-color: #13161e;
+QPushButton#flipChip[alt="true"] {{
+    border-color: {pri};
+    color: {pri};
 }}
-QPushButton#swatchBtn {{
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 11px;
-    padding: 0;
+QPushButton#flipChip:disabled {{
+    background-color: #151513;
+    border-color: #23231f;
+    color: #57534e;
 }}
-QPushButton#swatchBtn:hover {{
-    border-color: #475569;
-}}
-QPushButton#swatchBtn[selected="true"] {{
-    border-color: #e2e8f0;
-    background-color: #232834;
-}}
-QFrame#tuneCard, QFrame#statsCard {{
-    background-color: #14171f;
-    border: 1px solid #232834;
-    border-radius: 12px;
-}}
-QPushButton#statsStrip {{
-    background-color: #14171f;
-    border: 1px solid #232834;
+QPushButton#ticketBtn {{
+    background-color: #171715;
+    border: 1px solid #2a2a25;
     border-radius: 10px;
 }}
-QPushButton#statsStrip:hover {{
-    background-color: #1a1f29;
-    border-color: #363f54;
+QPushButton#ticketBtn:hover {{
+    background-color: #20201d;
+    border-color: {pri};
 }}
-QPushButton#statsStrip:pressed {{
-    background-color: #11141b;
+QPushButton#ticketBtn:pressed {{
+    background-color: #131311;
 }}
-QLabel#statsStripText {{
-    color: #cbd5e1;
+QLabel#ticketTag {{
+    color: #66645c;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    background: transparent;
+}}
+QLabel#ticketVal {{
+    color: #f4f1ea;
+    font-family: "Cascadia Mono", "Consolas", monospace;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     background: transparent;
 }}
-QLabel#statsStripArrow {{
-    color: #8b96aa;
-    font-size: 11px;
-    font-weight: 500;
-    background: transparent;
-}}
-QLabel#statsRank {{
+QLabel#ticketArrow {{
     color: {pri};
-    background-color: #1a1e28;
-    border: 1px solid #282f3e;
-    border-radius: 6px;
-    font-size: 10px;
-    font-weight: 600;
-    padding: 2px 7px;
-}}
-QLabel#statsHeadline {{
-    color: #e2e8f0;
-    font-size: 12px;
-    font-weight: 500;
-}}
-QFrame#statsTile {{
-    background-color: #1a1e28;
-    border: 1px solid #252b39;
-    border-radius: 8px;
-}}
-QLabel#statsKey {{
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 600;
-}}
-QLabel#statsVal {{
-    color: #f8fafc;
     font-family: "Cascadia Mono", "Consolas", monospace;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
+    background: transparent;
 }}
-QLabel#statsReceipt {{
-    color: #8b96aa;
+QPushButton#rangeTab {{
+    background: transparent;
+    color: #66645c;
+    border: none;
+    border-bottom: 2px solid transparent;
     font-family: "Cascadia Mono", "Consolas", monospace;
-    font-size: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 2px;
 }}
-QLabel#tuneLabel {{
-    color: #8b96aa;
+QPushButton#rangeTab:hover {{
+    color: #c8c4b9;
+}}
+QPushButton#rangeTab[active="true"] {{
+    color: #f4f1ea;
+    border-bottom: 2px solid {pri};
+}}
+QLabel#statsHero {{
+    color: #f4f1ea;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 28px;
+    font-weight: 700;
+}}
+QLabel#statsRankLine {{
+    color: {pri};
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 700;
+}}
+QLabel#statsHeadline {{
+    color: #d6d2c7;
     font-size: 12px;
 }}
+QLabel#statsKey {{
+    color: #66645c;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 9px;
+    font-weight: 700;
+}}
+QLabel#statsVal {{
+    color: #f4f1ea;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 16px;
+    font-weight: 700;
+}}
+QLabel#statsReceipt {{
+    color: #8c897f;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    border-top: 1px dashed #32322d;
+    padding-top: 6px;
+}}
+QLabel#sectionTag {{
+    color: #66645c;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 700;
+}}
+QLabel#rowLabel {{
+    color: #d6d2c7;
+    font-size: 12px;
+    font-weight: 500;
+}}
+QFrame#hairline {{
+    background-color: #23231f;
+    min-height: 1px;
+    max-height: 1px;
+}}
 QFrame#stepperBox {{
-    background-color: #1a1e28;
-    border: 1px solid #282f3e;
-    border-radius: 8px;
+    background-color: transparent;
+    border: none;
 }}
 QSpinBox#stepperInput {{
     background: transparent;
     border: none;
-    color: #f1f5f9;
+    color: #f4f1ea;
     font-family: "Cascadia Mono", "Consolas", monospace;
     font-size: 12px;
+    font-weight: 600;
 }}
 QPushButton#stepperBtn {{
-    background: transparent;
-    border: none;
+    background-color: #1b1b19;
+    border: 1px solid #2e2e29;
     border-radius: 6px;
-    margin: 2px;
-    color: #8b96aa;
-    font-size: 14px;
-    font-weight: 500;
+    color: #c8c4b9;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 13px;
+    font-weight: 700;
     min-width: 24px;
     max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
 }}
 QPushButton#stepperBtn:hover {{
-    background-color: #262c3b;
-    color: #f8fafc;
+    background-color: #262622;
+    border-color: #46463e;
+    color: #f4f1ea;
 }}
 QSpinBox#stepperInput:disabled, QPushButton#stepperBtn:disabled {{
-    color: #475569;
+    color: #4d4a44;
+    border-color: #20201c;
+    background-color: transparent;
+}}
+QPushButton#hotkeyChip {{
+    background-color: #1b1b19;
+    color: #f4f1ea;
+    border: 1px solid #2f2f2a;
+    border-radius: 7px;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 10px;
+}}
+QPushButton#hotkeyChip:hover {{
+    border-color: {pri};
+    background-color: #232320;
+}}
+QPushButton#swatchBtn {{
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    padding: 0;
+}}
+QPushButton#swatchBtn:hover {{
+    border-color: #57534e;
+}}
+QPushButton#swatchBtn[selected="true"] {{
+    border-color: #f4f1ea;
+}}
+QLabel#verLabel {{
+    color: #66645c;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+}}
+QPushButton#creditLink {{
+    background: transparent;
+    border: none;
+    color: #8c897f;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 0;
+}}
+QPushButton#creditLink:hover {{
+    color: {pri};
+}}
+QFrame#navRail {{
+    background-color: #0b0b0a;
+    border-top: 1px solid #242420;
+}}
+QPushButton#navTab {{
+    background: transparent;
+    color: #66645c;
+    border: none;
+    font-family: "Cascadia Mono", "Consolas", monospace;
+    font-size: 10px;
+    font-weight: 700;
+}}
+QPushButton#navTab:hover {{
+    color: #c8c4b9;
+}}
+QPushButton#navTab[active="true"] {{
+    color: #f4f1ea;
+}}
+QFrame#navIndicator {{
+    background-color: {pri};
+    border-radius: 1px;
 }}
 QMenu {{
-    background-color: #14171f;
-    color: #f1f5f9;
-    border: 1px solid #282f3e;
+    background-color: #161614;
+    color: #f4f1ea;
+    border: 1px solid #2d2d28;
     padding: 4px;
 }}
 QMenu::item {{
@@ -420,61 +438,33 @@ QMenu::item {{
     border-radius: 6px;
 }}
 QMenu::item:selected {{
-    background-color: #232834;
+    background-color: #252521;
 }}
 QMenu::item:disabled {{
-    color: #64748b;
+    color: #66645c;
 }}
 QMenu::separator {{
     height: 1px;
-    background-color: #232834;
+    background-color: #262622;
     margin: 4px 6px;
 }}
-QCheckBox#tuneCheck {{
-    color: #cbd5e1;
-    font-size: 12px;
-    spacing: 8px;
-}}
-QFrame#tuneDivider {{
-    background-color: #232834;
-    min-height: 1px;
-    max-height: 1px;
-}}
-QLabel#aboutLabel {{
-    color: #64748b;
-    font-size: 11px;
-}}
-QPushButton#feedbackBtn {{
-    background-color: #171b24;
-    color: #cbd5e1;
-    border: 1px solid #262c3a;
-    border-radius: 8px;
-    font-size: 11px;
-    font-weight: 500;
-    padding: 0 10px;
-}}
-QPushButton#feedbackBtn:hover {{
-    border-color: #3a4358;
-    background-color: #1f2430;
-    color: #f8fafc;
-}}
 QDialog#updateDialog {{
-    background-color: #0e1015;
-    color: #f1f5f9;
+    background-color: #111110;
+    color: #f4f1ea;
 }}
 QLabel#updateTitle {{
-    color: #f8fafc;
+    color: #f4f1ea;
     font-size: 15px;
     font-weight: 600;
 }}
 QLabel#updateMeta {{
-    color: #8b96aa;
+    color: #8c897f;
     font-size: 12px;
 }}
 QLabel#updateVerPill {{
-    background-color: #11221d;
-    color: #34d399;
-    border: 1px solid #1f4d3d;
+    background-color: #1b1b19;
+    color: {pri};
+    border: 1px solid #2f2f2a;
     border-radius: 6px;
     font-family: "Cascadia Mono", "Consolas", monospace;
     font-size: 11px;
@@ -482,43 +472,53 @@ QLabel#updateVerPill {{
     padding: 2px 8px;
 }}
 QFrame#updateNotesCard {{
-    background-color: #14171f;
-    border: 1px solid #232834;
+    background-color: #1b1b19;
+    border: 1px solid #2c2c27;
     border-radius: 10px;
 }}
 QLabel#updateNotesText {{
-    color: #cbd5e1;
+    color: #d6d2c7;
     font-size: 12px;
 }}
 QProgressBar#updateProgress {{
-    background-color: #171b24;
-    border: 1px solid #262c3a;
+    background-color: #1b1b19;
+    border: 1px solid #2c2c27;
     border-radius: 4px;
     min-height: 8px;
     max-height: 8px;
 }}
 QProgressBar#updateProgress::chunk {{
-    background-color: #10b981;
+    background-color: {pri};
     border-radius: 3px;
 }}
-QPushButton#updatePrimary {{
-    background-color: #232937;
-    color: #f8fafc;
-    border: 1px solid #363f54;
+QPushButton#updateSecondary {{
+    background-color: #1b1b19;
+    color: #d6d2c7;
+    border: 1px solid #2f2f2a;
     border-radius: 8px;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
+    min-height: 30px;
+    padding: 0 12px;
+}}
+QPushButton#updateSecondary:hover {{
+    background-color: #252521;
+    border-color: #46463e;
+    color: #f4f1ea;
+}}
+QPushButton#updatePrimary {{
+    background-color: {pri};
+    color: #111110;
+    border: none;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
     min-height: 30px;
     padding: 0 14px;
 }}
-QPushButton#updatePrimary:hover {{
-    background-color: #2c3446;
-    border-color: #4b5773;
-}}
 QPushButton#updatePrimary:disabled {{
-    color: #64748b;
-    background-color: #171b24;
-    border-color: #232834;
+    color: #66645c;
+    background-color: #1b1b19;
 }}
 """
 
@@ -595,7 +595,7 @@ def fetch_latest_github_release(
         api_url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": f"InfMouse/{current_version}",
+            "User-Agent": f"INFM/{current_version}",
         },
     )
     with urlopen(req, timeout=timeout) as resp:
@@ -668,14 +668,14 @@ def download_release_installer(
     target_dir = dest_dir or tempfile.gettempdir()
     os.makedirs(target_dir, exist_ok=True)
     safe_ver = re.sub(r"[^0-9A-Za-z._-]", "_", release.version or "latest")
-    final_path = os.path.join(target_dir, f"InfMouseSetup-{safe_ver}.exe")
+    final_path = os.path.join(target_dir, f"INFMSetup-{safe_ver}.exe")
     part_path = final_path + ".part"
 
     req = Request(
         release.download_url,
         headers={
             "Accept": "application/octet-stream",
-            "User-Agent": f"InfMouse/{APP_VERSION}",
+            "User-Agent": f"INFM/{APP_VERSION}",
         },
     )
     hasher = hashlib.sha256()
@@ -725,34 +725,34 @@ def download_release_installer(
 
 
 def get_installed_relaunch_exe() -> str:
-    """Resolve the installed InfMouse.exe path to relaunch after silent setup."""
+    """Resolve the installed INFM.exe path to relaunch after silent setup."""
     subkey = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{B4A1D7E2-9F3C-4E12-8A45-7C2E9D401A01}_is1"
     for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
         try:
             with winreg.OpenKey(root, subkey, 0, winreg.KEY_READ) as key:
                 loc, _ = winreg.QueryValueEx(key, "InstallLocation")
-                cand = os.path.join(str(loc).strip().strip('"'), "InfMouse.exe")
+                cand = os.path.join(str(loc).strip().strip('"'), "INFM.exe")
                 if cand:
                     return cand
         except OSError:
             pass
     if getattr(sys, "frozen", False):
         return sys.executable
-    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "InfMouse", "InfMouse.exe")
+    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "INFM", "INFM.exe")
 
 
 def launch_silent_update(installer_path: str, relaunch_exe: str) -> None:
-    """Run downloaded setup silently in a detached helper and relaunch InfMouse."""
+    """Run downloaded setup silently in a detached helper and relaunch INFM."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("_MEI", "_PYI"))}
-    env["INFMOUSE_SETUP_EXE"] = os.path.abspath(installer_path)
-    env["INFMOUSE_RELAUNCH_EXE"] = os.path.abspath(relaunch_exe) if relaunch_exe else ""
+    env["INFM_SETUP_EXE"] = os.path.abspath(installer_path)
+    env["INFM_RELAUNCH_EXE"] = os.path.abspath(relaunch_exe) if relaunch_exe else ""
     script = (
         "Start-Sleep -Milliseconds 500; "
-        "$p = Start-Process -FilePath $env:INFMOUSE_SETUP_EXE "
+        "$p = Start-Process -FilePath $env:INFM_SETUP_EXE "
         "-ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; "
-        "if ($p.ExitCode -eq 0 -and $env:INFMOUSE_RELAUNCH_EXE -and (Test-Path $env:INFMOUSE_RELAUNCH_EXE)) "
-        "{ Start-Process -FilePath $env:INFMOUSE_RELAUNCH_EXE }; "
-        "Remove-Item -LiteralPath $env:INFMOUSE_SETUP_EXE -Force -ErrorAction SilentlyContinue"
+        "if ($p.ExitCode -eq 0 -and $env:INFM_RELAUNCH_EXE -and (Test-Path $env:INFM_RELAUNCH_EXE)) "
+        "{ Start-Process -FilePath $env:INFM_RELAUNCH_EXE }; "
+        "Remove-Item -LiteralPath $env:INFM_SETUP_EXE -Force -ErrorAction SilentlyContinue"
     )
     # Never combine DETACHED_PROCESS with CREATE_NO_WINDOW on Windows GUI apps (drops console/script execution).
     flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -793,30 +793,38 @@ def make_swatch_icon(theme_key: str, size: int = 16) -> QIcon:
 
 
 def apply_dark_palette(app: QApplication | None) -> None:
-    """Keep Fusion base colors aligned with the dark graphite palette."""
+    """Keep Fusion base colors aligned with the warm matte obsidian palette."""
     if app is None:
         return
     palette = QPalette()
-    palette.setColor(QPalette.ColorRole.Window, QColor("#13151b"))
-    palette.setColor(QPalette.ColorRole.WindowText, QColor("#f8fafc"))
-    palette.setColor(QPalette.ColorRole.Base, QColor("#232734"))
-    palette.setColor(QPalette.ColorRole.Button, QColor("#1b1e27"))
-    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#f8fafc"))
-    palette.setColor(QPalette.ColorRole.Text, QColor("#f8fafc"))
+    palette.setColor(QPalette.ColorRole.Window, QColor("#111110"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("#f4f1ea"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#1b1b19"))
+    palette.setColor(QPalette.ColorRole.Button, QColor("#1b1b19"))
+    palette.setColor(QPalette.ColorRole.ButtonText, QColor("#f4f1ea"))
+    palette.setColor(QPalette.ColorRole.Text, QColor("#f4f1ea"))
     app.setPalette(palette)
 
 
 STATE_ICON_PALETTES = {
-    MoverState.ACTIVE: ("#10b981", "#059669", "#6ee7b7", "#ffffff", "#ffffff"),
-    MoverState.WATCHING: ("#181f2e", "#0f1420", "#38bdf8", "#f1f5f9", "#38bdf8"),
-    MoverState.PAUSED: ("#1d2029", "#14161d", "#2d3344", "#64748b", "#475569"),
+    MoverState.ACTIVE: ("#10b981", "#059669", "#6ee7b7", "#f4f1ea", "#ffffff"),
+    MoverState.WATCHING: ("#1e1e1b", "#121210", "#38bdf8", "#f4f1ea", "#38bdf8"),
+    MoverState.PAUSED: ("#20201d", "#141412", "#3a3a34", "#78756c", "#57534e"),
 }
 
 TASKBAR_BADGE_COLORS = {
-    MoverState.ACTIVE: ("#10b981", "#ffffff", "InfMouse active — keeping PC awake"),
-    MoverState.WATCHING: ("#38bdf8", "#0f172a", "InfMouse watching for idle"),
-    MoverState.PAUSED: ("#64748b", "#0f1117", "InfMouse paused"),
+    MoverState.ACTIVE: ("#10b981", "#ffffff", "INFM active — keeping PC awake"),
+    MoverState.WATCHING: ("#38bdf8", "#111110", "INFM watching for idle"),
+    MoverState.PAUSED: ("#57534e", "#111110", "INFM paused"),
 }
+
+
+def _lemniscate_point(cx: float, cy: float, rx: float, ry: float, t: float) -> QPointF:
+    denom = 1.0 + math.sin(t) ** 2
+    return QPointF(
+        cx + rx * math.cos(t) / denom * 1.12,
+        cy + ry * math.sin(t) * math.cos(t) / denom * 1.95,
+    )
 
 
 def _lemniscate_strand(
@@ -832,10 +840,7 @@ def _lemniscate_strand(
     path = QPainterPath()
     for i in range(steps + 1):
         t = t_start + (t_end - t_start) * (i / steps)
-        denom = 1.0 + math.sin(t) ** 2
-        x = cx + rx * math.cos(t) / denom * 1.12
-        y = cy + ry * math.sin(t) * math.cos(t) / denom * 1.95
-        pt = QPointF(x, y)
+        pt = _lemniscate_point(cx, cy, rx, ry, t)
         if i == 0:
             path.moveTo(pt)
         else:
@@ -995,47 +1000,13 @@ class GlobalHotkeyFilter(QAbstractNativeEventFilter):
         return False, 0
 
 
-class CleanCheckBox(QCheckBox):
-    """Checkbox rendering a crisp rounded box and stroke checkmark without platform artifacts."""
-
-    def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
-        opt = QStyleOptionButton()
-        self.initStyleOption(opt)
-        style = self.style()
-        box = style.subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, opt, self)
-        label_rect = style.subElementRect(QStyle.SubElement.SE_CheckBoxContents, opt, self)
-
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-
-        rx = QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5)
-        if self.isChecked():
-            p.setPen(QPen(QColor("#e2e8f0"), 1.0))
-            p.setBrush(QColor("#e2e8f0"))
-            p.drawRoundedRect(rx, 4.5, 4.5)
-            p.setPen(QPen(QColor("#0e1015"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            cx, cy, s = rx.center().x(), rx.center().y(), rx.width()
-            check = QPainterPath()
-            check.moveTo(cx - s * 0.24, cy + s * 0.02)
-            check.lineTo(cx - s * 0.05, cy + s * 0.21)
-            check.lineTo(cx + s * 0.27, cy - s * 0.17)
-            p.drawPath(check)
-        else:
-            p.setPen(QPen(QColor("#3a4358" if self.underMouse() else "#2a3140"), 1.0))
-            p.setBrush(QColor("#1a1e28"))
-            p.drawRoundedRect(rx, 4.5, 4.5)
-
-        p.setPen(QColor("#cbd5e1"))
-        p.drawText(label_rect, int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft), self.text())
-
-
 class StepperSpin(QFrame):
-    """Compact pill stepper wrapping a buttonless QSpinBox."""
+    """Compact inline stepper wrapping a buttonless QSpinBox."""
 
     def __init__(self, minimum: int, maximum: int, value: int, suffix: str) -> None:
         super().__init__()
         self.setObjectName("stepperBox")
-        self.setFixedHeight(32)
+        self.setFixedSize(116, 28)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(2, 0, 2, 0)
@@ -1082,11 +1053,11 @@ class StepperSpin(QFrame):
 
 
 class MouseHeroButton(QPushButton):
-    """Tactile instrument dial: shows state, radial ticks, ping ripple, and toggles pause."""
+    """Giant woven infinity track: progress meter, orbiting comet, cursor cue, and pause toggle."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedSize(160, 160)
+        self.setFixedSize(262, 138)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setFlat(True)
@@ -1111,7 +1082,12 @@ class MouseHeroButton(QPushButton):
         self._fx_timer.timeout.connect(self._tick_fx)
 
     def _sync_fx_timer(self) -> None:
-        want = self._theme == "rainbow" and self._state != MoverState.PAUSED and not self._locked and self.isVisible()
+        want = (
+            self.isVisible()
+            and not self._locked
+            and self._state != MoverState.PAUSED
+            and (self._state == MoverState.ACTIVE or self._theme == "rainbow")
+        )
         if want and not self._fx_timer.isActive():
             self._fx_timer.start()
         elif not want and self._fx_timer.isActive():
@@ -1190,167 +1166,363 @@ class MouseHeroButton(QPushButton):
         self._hovered = False
         self.update()
 
+    def _color_at(self, u: float, is_rainbow: bool, use_theme_grad: bool, pri: QColor, sec: QColor, fallback: QColor) -> QColor:
+        if is_rainbow:
+            return QColor.fromHsl((round(self._phase) + round(u * 360.0)) % 360, 230, 168)
+        if use_theme_grad:
+            # Smooth cosine blend avoids a visible seam where u wraps 1 -> 0.
+            f = 0.5 - 0.5 * math.cos(u * math.tau)
+            return QColor(
+                round(pri.red() + (sec.red() - pri.red()) * f),
+                round(pri.green() + (sec.green() - pri.green()) * f),
+                round(pri.blue() + (sec.blue() - pri.blue()) * f),
+            )
+        return QColor(fallback)
+
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        cx, cy = self.width() / 2.0, self.height() / 2.0
+        cx = self.width() / 2.0
+        cy = self.height() / 2.0 - 9.0
+        press_dip = 1.5 if self.isDown() else 0.0
+        rx = 94.0 + self._bounce * 2.5 - press_dip
+        ry = 62.0 + self._bounce * 1.5 - press_dip * 0.6
+
         is_rainbow = self._theme == "rainbow" and self._state != MoverState.PAUSED and not self._locked
         _, theme_pri, theme_sec, _, _ = THEME_PRESETS.get(self._theme, THEME_PRESETS["rainbow"])
+        pri_col, sec_col = QColor(theme_pri), QColor(theme_sec)
         use_theme_grad = not is_rainbow and self._state != MoverState.PAUSED and not self._locked
         accent = (
-            QColor.fromHsl(round(self._phase) % 360, 235, 165)
+            QColor.fromHsl(round(self._phase) % 360, 230, 168)
             if is_rainbow
             else QColor(theme_pri if use_theme_grad else self._accent_hex)
         )
-        ring_r = 60.0 + self._bounce * 2.5
 
-        if is_rainbow:
-            ring_grad = QConicalGradient(QPointF(cx, cy), 90.0 - self._phase)
-            for idx in range(7):
-                ring_grad.setColorAt(idx / 6.0, QColor.fromHsl((round(self._phase) + idx * 60) % 360, 235, 165))
-            ring_brush = QBrush(ring_grad)
-        elif use_theme_grad:
-            ring_grad = QLinearGradient(cx - ring_r, cy - ring_r, cx + ring_r, cy + ring_r)
-            ring_grad.setColorAt(0.0, QColor(theme_pri))
-            ring_grad.setColorAt(1.0, QColor(theme_sec))
-            ring_brush = QBrush(ring_grad)
-        else:
-            ring_brush = QBrush(accent)
+        # Trace starting at center crossover so WATCHING draws a natural figure-8 stroke.
+        t0 = math.pi * 0.5
+        segs = 96
+        pts = [_lemniscate_point(cx, cy, rx, ry, t0 - (i / segs) * math.tau) for i in range(segs + 1)]
+        full = _lemniscate_strand(cx, cy, rx, ry, 0.0, math.tau, steps=140)
+        full.closeSubpath()
+        over_arc = _lemniscate_strand(cx, cy, rx, ry, math.pi * 0.36, math.pi * 0.64, steps=28)
 
-        # 24 radial instrument tick marks around the dial bezel.
-        tick_count = 24
-        lit_ticks = (
-            tick_count
-            if self._state == MoverState.ACTIVE
-            else round(self._idle_ratio * tick_count)
-            if self._state == MoverState.WATCHING
-            else 0
-        )
-        for i in range(tick_count):
-            ang = -math.pi / 2.0 + (i / tick_count) * math.tau
-            is_major = i % 6 == 0
-            r_in = 68.0
-            r_out = 75.0 if is_major else 72.5
-            is_lit = i < lit_ticks and self._state != MoverState.PAUSED
-            if is_lit and is_rainbow:
-                tick_col = QColor.fromHsl((round(self._phase) + round(i * 360 / tick_count)) % 360, 235, 170)
-            elif is_lit and use_theme_grad:
-                c1, c2 = QColor(theme_pri), QColor(theme_sec)
-                f = i / max(1, tick_count - 1)
-                tick_col = QColor(
-                    round(c1.red() + (c2.red() - c1.red()) * f),
-                    round(c1.green() + (c2.green() - c1.green()) * f),
-                    round(c1.blue() + (c2.blue() - c1.blue()) * f),
-                )
-            elif is_lit:
-                tick_col = QColor(accent)
-            elif is_major:
-                tick_col = QColor("#363e52")
-            else:
-                tick_col = QColor("#242937")
-            painter.setPen(QPen(tick_col, 1.8 if is_major else 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawLine(
-                QPointF(cx + math.cos(ang) * r_in, cy + math.sin(ang) * r_in),
-                QPointF(cx + math.cos(ang) * r_out, cy + math.sin(ang) * r_out),
-            )
-
-        # Subtle prism halo when ACTIVE in vibrant themes.
-        if self._state == MoverState.ACTIVE and (is_rainbow or use_theme_grad):
-            halo_pen = QPen(ring_brush, 9.0 + self._bounce * 3.0)
-            painter.save()
-            painter.setOpacity(0.11 + self._bounce * 0.14)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(halo_pen)
-            painter.drawEllipse(QPointF(cx, cy), ring_r, ring_r)
-            painter.restore()
-
-        # Expanding ping ripple ring when a keep-awake ping/glide completes.
+        # 1. Expanding ping ripple on keep-awake pulse.
         if self._bounce > 0.0:
-            ripple_pen = QPen(ring_brush, 2.2)
+            ripple = _lemniscate_strand(
+                cx,
+                cy,
+                rx + (1.0 - self._bounce) * 10.0,
+                ry + (1.0 - self._bounce) * 7.0,
+                0.0,
+                math.tau,
+                steps=120,
+            )
+            ripple.closeSubpath()
             painter.save()
-            painter.setOpacity(0.75 * self._bounce)
+            painter.setOpacity(0.55 * self._bounce)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(ripple_pen)
-            rr = ring_r + (1.0 - self._bounce) * 14.0
-            painter.drawEllipse(QPointF(cx, cy), rr, rr)
+            painter.setPen(QPen(accent, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawPath(ripple)
             painter.restore()
 
-        # Progress / status track ring.
-        ring_rect = QRectF(cx - ring_r, cy - ring_r, ring_r * 2, ring_r * 2)
+        # 2. Clean molded figure-8 housing (single continuous loop, no pill seam at crossing).
+        housing_w = 28.0 - press_dip
+        rim_col = (
+            QColor("#ff6b4a")
+            if self._locked
+            else accent
+            if self._hovered and self._state != MoverState.PAUSED
+            else QColor("#363630")
+        )
+        body_col = QColor("#22221e") if self._hovered else QColor("#1b1b18")
+        groove_col = QColor("#10100e") if self._state != MoverState.PAUSED else QColor("#161614")
+
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor("#1e2330"), 4.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.drawEllipse(ring_rect)
+        painter.setPen(QPen(rim_col, housing_w + 3.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(full)
+        painter.setPen(QPen(body_col, housing_w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(full)
+        painter.setPen(QPen(groove_col, 9.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawPath(full)
 
-        if self._state == MoverState.WATCHING and self._idle_ratio > 0.0:
-            painter.setPen(QPen(ring_brush, 4.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            painter.drawArc(ring_rect, 90 * 16, round(-self._idle_ratio * 360 * 16))
-            tip_ang = -math.pi / 2.0 + self._idle_ratio * math.tau
-            tip_pt = QPointF(cx + math.cos(tip_ang) * ring_r, cy + math.sin(tip_ang) * ring_r)
-            tip_col = (
-                QColor.fromHsl((round(self._phase) + round(self._idle_ratio * 360)) % 360, 235, 175)
-                if is_rainbow
-                else QColor(accent)
-            )
-            painter.setPen(QPen(tip_col, 1.8))
-            painter.setBrush(QColor("#f8fafc"))
-            painter.drawEllipse(tip_pt, 3.3, 3.3)
-        elif self._state == MoverState.ACTIVE:
-            painter.setPen(QPen(ring_brush, 4.6))
-            painter.drawEllipse(ring_rect)
+        # Subtle recessed weave shadow across the under-strand at the center crossover.
+        cross_shadow = QColor("#121210")
+        cross_shadow.setAlpha(210)
+        painter.setPen(QPen(cross_shadow, 13.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        painter.drawPath(over_arc)
+        painter.setPen(QPen(groove_col, 9.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+        painter.drawPath(over_arc)
 
-        # Recessed tactile hardware disc.
-        disc_r = 49.0 - (1.5 if self.isDown() else 0.0)
-        grad = QLinearGradient(cx, cy - disc_r, cx, cy + disc_r)
-        if self._hovered:
-            grad.setColorAt(0.0, QColor("#272d3d"))
-            grad.setColorAt(1.0, QColor("#1b202c"))
-        else:
-            grad.setColorAt(0.0, QColor("#1f2432"))
-            grad.setColorAt(1.0, QColor("#151822"))
-        rim_pen = QPen(ring_brush, 1.5) if self._hovered else QPen(QColor("#2f3648"), 1.3)
-        painter.setPen(rim_pen)
-        painter.setBrush(grad)
-        painter.drawEllipse(QPointF(cx, cy), disc_r, disc_r)
-
-        # Optional subtle circular motion trail inside the disc when Gentle Move is active.
-        if self._state == MoverState.ACTIVE and not self._still_mode and len(self._trail) >= 2:
-            pts = [QPointF(cx + nx * 28, cy + ny * 28) for nx, ny in self._trail]
-            for i in range(len(pts) - 1):
-                c = (
-                    QColor.fromHsl((round(self._phase) + i * 18) % 360, 235, 170)
-                    if is_rainbow
-                    else QColor(accent)
-                )
-                c.setAlpha(round(55 + 165 * ((i + 1) / len(pts))))
-                painter.setPen(QPen(c, 2.3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        # 3. Live path-following progress ribbon & orbiting comet bead.
+        bead_u: float | None = None
+        bead_col = accent
+        if self._locked:
+            painter.setPen(QPen(QColor("#ff6b4a"), 4.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawPath(full)
+        elif self._state == MoverState.PAUSED:
+            painter.setPen(QPen(QColor("#44423c"), 5.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawPath(full)
+            if self._accent_hex == "#fbbf24":
+                bead_u = 0.0
+                bead_col = QColor("#fbbf24")
+        elif self._state == MoverState.WATCHING:
+            lit_segs = round(self._idle_ratio * segs)
+            for i in range(lit_segs):
+                u = i / segs
+                col = self._color_at(u, is_rainbow, use_theme_grad, pri_col, sec_col, accent)
+                painter.setPen(QPen(col, 7.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
                 painter.drawLine(pts[i], pts[i + 1])
+            if self._idle_ratio > 0.0:
+                bead_u = self._idle_ratio
+                bead_col = self._color_at(bead_u, is_rainbow, use_theme_grad, pri_col, sec_col, accent)
+        else:
+            # Blend onto the groove color at full opacity so overlapping round caps stay smooth.
+            def _lit_col(u: float) -> tuple[QColor, float]:
+                dist_behind = (comet_u - u) % 1.0
+                base = self._color_at(u, is_rainbow, use_theme_grad, pri_col, sec_col, accent)
+                if dist_behind <= tail_len:
+                    strength = 1.0 - (dist_behind / tail_len)
+                    mix = 0.45 + 0.55 * strength
+                    width = 7.4 + 2.4 * strength
+                else:
+                    mix = 0.42
+                    width = 6.2
+                blended = QColor(
+                    round(16 + (base.red() - 16) * mix),
+                    round(16 + (base.green() - 16) * mix),
+                    round(14 + (base.blue() - 14) * mix),
+                )
+                return blended, width
 
-        chevron_col = QColor.fromHsl((round(self._phase) + 140) % 360, 235, 170) if is_rainbow else accent
-        self._draw_infinity_emblem(painter, cx, cy - self._bounce * 2.5, chevron_col, QColor("#1a1e2a"))
+            comet_u = (self._phase / 360.0) % 1.0
+            tail_len = 0.28
+            for i in range(segs):
+                col, width = _lit_col(i / segs)
+                painter.setPen(QPen(col, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(pts[i], pts[i + 1])
+            # Re-lay over-strand segments right across the crossover so the weave reads crisply.
+            painter.setPen(QPen(QColor(17, 17, 16, 175), 11.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            painter.drawPath(_lemniscate_strand(cx, cy, rx, ry, math.pi * 0.44, math.pi * 0.56, steps=12))
+            for i in list(range(segs - 6, segs)) + list(range(0, 6)):
+                col, width = _lit_col(i / segs)
+                painter.setPen(QPen(col, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(pts[i], pts[i + 1])
+            bead_u = comet_u
+            bead_col = self._color_at(comet_u, is_rainbow, use_theme_grad, pri_col, sec_col, accent)
+
+        if bead_u is not None:
+            bpt = _lemniscate_point(cx, cy, rx, ry, t0 - bead_u * math.tau)
+            halo = QColor(bead_col)
+            halo.setAlpha(95)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(halo)
+            painter.drawEllipse(bpt, 8.5, 8.5)
+            painter.setPen(QPen(bead_col, 2.0))
+            painter.setBrush(QColor("#f4f1ea"))
+            painter.drawEllipse(bpt, 4.4, 4.4)
+
+        # 4. Tiny tilted cursor nestled below the center crossover (subtly wobbles in Orbit mode).
+        ox, oy = (self._trail[-1][0] * 4.0, self._trail[-1][1] * 3.0) if (self._state == MoverState.ACTIVE and not self._still_mode and self._trail) else (0.0, 0.0)
+        cur_col = QColor("#ff6b4a") if self._locked else QColor("#57534e") if (self._state == MoverState.PAUSED and self._accent_hex != "#fbbf24") else bead_col
+        painter.save()
+        painter.translate(cx + ox, self.height() - 21.0 + oy - self._bounce * 1.5)
+        painter.rotate(-45.0)
+        s = 13.0
+        cursor = QPainterPath()
+        cursor.moveTo(0.0, -s)
+        cursor.lineTo(-s * 0.78, s * 0.42)
+        cursor.lineTo(-s * 0.22, s * 0.24)
+        cursor.lineTo(-s * 0.22, s * 0.90)
+        cursor.lineTo(s * 0.22, s * 0.90)
+        cursor.lineTo(s * 0.22, s * 0.24)
+        cursor.lineTo(s * 0.78, s * 0.42)
+        cursor.closeSubpath()
+        painter.setPen(QPen(cur_col, 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setBrush(cur_col)
+        painter.drawPath(cursor)
+        painter.restore()
         painter.end()
 
-    def _draw_infinity_emblem(
-        self,
-        painter: QPainter,
-        cx: float,
-        cy: float,
-        accent: QColor,
-        disc_fill: QColor,
-    ) -> None:
-        ribbon = QColor("#f1f5f9") if self._state != MoverState.PAUSED else QColor("#64748b")
-        chevron_color = accent
-        _draw_woven_infinity_and_chevron(painter, cx, cy, 98.0, ribbon, chevron_color, mask_fill=disc_fill)
+
+class ToggleSwitch(QCheckBox):
+    """Tactile pill toggle switch matching the hardware aesthetic."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(40, 22)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._accent = QColor("#4ade80")
+
+    def set_accent(self, hex_color: str) -> None:
+        self._accent = QColor(hex_color)
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        checked = self.isChecked()
+        rect = QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0)
+        p.setPen(QPen(self._accent if checked else QColor("#35352f"), 1.0))
+        p.setBrush(self._accent if checked else QColor("#1f1f1c"))
+        p.drawRoundedRect(rect, 10.5, 10.5)
+        kx = self.width() - 18.0 if checked else 4.0
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#111110") if checked else QColor("#8c897f"))
+        p.drawEllipse(QRectF(kx, 4.0, 14.0, 14.0))
+        p.end()
+
+
+class SlidingDeck(QWidget):
+    """Fixed-viewport horizontal deck animating pages side by side."""
+
+    def __init__(self, pages: list[QWidget], parent=None) -> None:
+        super().__init__(parent)
+        self._pages = pages
+        self._index = 0
+        self._anim_group: QParallelAnimationGroup | None = None
+        for idx, page in enumerate(pages):
+            page.setParent(self)
+            page.setVisible(idx == 0)
+
+    @property
+    def index(self) -> int:
+        return self._index
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        rect = self.rect()
+        for idx, page in enumerate(self._pages):
+            page.setGeometry(rect)
+            if idx == self._index and (self._anim_group is None or self._anim_group.state() != QParallelAnimationGroup.State.Running):
+                page.move(0, 0)
+
+    def set_index(self, idx: int, animate: bool = True) -> None:
+        if not (0 <= idx < len(self._pages)):
+            return
+        prev = self._index
+        self._index = idx
+        if self._anim_group is not None:
+            self._anim_group.stop()
+            self._anim_group = None
+
+        rect = self.rect()
+        if not animate or not self.isVisible() or rect.width() <= 0 or idx == prev:
+            for i, page in enumerate(self._pages):
+                page.setGeometry(rect)
+                page.move(0, 0)
+                page.setVisible(i == idx)
+            return
+
+        direction = 1 if idx > prev else -1
+        w = rect.width()
+        outgoing = self._pages[prev]
+        incoming = self._pages[idx]
+        for i, page in enumerate(self._pages):
+            page.setGeometry(rect)
+            page.setVisible(i in (prev, idx))
+        outgoing.move(0, 0)
+        incoming.move(direction * w, 0)
+
+        group = QParallelAnimationGroup(self)
+        for widget, start_x, end_x in ((outgoing, 0, -direction * w), (incoming, direction * w, 0)):
+            anim = QPropertyAnimation(widget, b"pos", group)
+            anim.setDuration(220)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.setStartValue(QPoint(start_x, 0))
+            anim.setEndValue(QPoint(end_x, 0))
+            group.addAnimation(anim)
+
+        def _finish() -> None:
+            for i, page in enumerate(self._pages):
+                page.setVisible(i == self._index)
+                if i == self._index:
+                    page.move(0, 0)
+
+        group.finished.connect(_finish)
+        self._anim_group = group
+        group.start()
+
+
+class NavRail(QFrame):
+    """Bottom 3-tab rail with a sliding active accent indicator."""
+
+    def __init__(self, labels: list[str], on_select, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("navRail")
+        self.setFixedHeight(40)
+        self._index = 0
+        self._anim: QPropertyAnimation | None = None
+        self.buttons: list[QPushButton] = []
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(0)
+        for idx, text in enumerate(labels):
+            btn = QPushButton(text)
+            btn.setObjectName("navTab")
+            btn.setFixedHeight(36)
+            btn.setAutoDefault(False)
+            btn.setDefault(False)
+            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _checked=False, i=idx: on_select(i))
+            layout.addWidget(btn, 1)
+            self.buttons.append(btn)
+
+        self._indicator = QFrame(self)
+        self._indicator.setObjectName("navIndicator")
+        self._indicator.setFixedHeight(2)
+        self.set_index(0, animate=False)
+
+    def _indicator_pos(self, idx: int) -> tuple[int, int]:
+        seg_w = self.width() / max(1, len(self.buttons))
+        bar_w = max(24, round(seg_w * 0.42))
+        x = round(idx * seg_w + (seg_w - bar_w) / 2.0)
+        return x, bar_w
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        x, bar_w = self._indicator_pos(self._index)
+        self._indicator.setFixedWidth(bar_w)
+        self._indicator.move(x, 0)
+
+    def set_index(self, idx: int, animate: bool = True) -> None:
+        self._index = idx
+        for i, btn in enumerate(self.buttons):
+            active = i == idx
+            if btn.property("active") != active:
+                btn.setProperty("active", active)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+        if self._anim is not None:
+            self._anim.stop()
+            self._anim = None
+        x, bar_w = self._indicator_pos(idx)
+        self._indicator.setFixedWidth(bar_w)
+        if not animate or not self.isVisible() or self.width() <= 0:
+            self._indicator.move(x, 0)
+            return
+        anim = QPropertyAnimation(self._indicator, b"pos", self)
+        anim.setDuration(220)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setStartValue(self._indicator.pos())
+        anim.setEndValue(QPoint(x, 0))
+        self._anim = anim
+        anim.start()
 
 
 class StatsBarChart(QWidget):
-    """Minimal rounded bar sparkline for 7-day and 30-day saved time."""
+    """Stepped retro bar chart with hover tooltips for 7-day and 30-day saved time."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedHeight(44)
+        self.setFixedHeight(66)
+        self.setMouseTracking(True)
         self._bars: list[tuple[str, float]] = []
         self._theme = "rainbow"
+        self._bar_rects: list[tuple[float, float, str, float]] = []
 
     def set_data(self, bars: list[tuple[str, float]], theme: str) -> None:
         if self._bars == bars and self._theme == theme:
@@ -1359,33 +1531,49 @@ class StatsBarChart(QWidget):
         self._theme = theme
         self.update()
 
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        mx = event.position().x()
+        n = len(self._bar_rects)
+        for idx, (x0, x1, label, secs) in enumerate(self._bar_rects):
+            if x0 <= mx <= x1:
+                day_tag = label if label else ("today" if idx == n - 1 else f"{n - 1 - idx}d ago")
+                QToolTip.showText(event.globalPosition().toPoint(), f"{day_tag} · {format_duration(round(secs))}", self)
+                return
+        QToolTip.hideText()
+
+    def leaveEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        QToolTip.hideText()
+
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        self._bar_rects = []
         if not self._bars:
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = float(self.width()), float(self.height())
         show_labels = any(label for label, _ in self._bars)
-        label_h = 13.0
-        chart_h = h - label_h - 2.0
+        label_h = 15.0
+        chart_h = h - label_h - 4.0
         max_v = max((v for _, v in self._bars), default=0.0)
         n = len(self._bars)
-        gap = 4.0 if n <= 10 else 2.0
+        gap = 6.0 if n <= 10 else 2.0
         bar_w = max(2.0, (w - gap * (n - 1)) / n)
         _, pri, sec, _, _ = THEME_PRESETS.get(self._theme, THEME_PRESETS["rainbow"])
         c1, c2 = QColor(pri), QColor(sec)
 
         font = p.font()
         font.setPointSize(7)
+        font.setBold(True)
         p.setFont(font)
 
         for idx, (label, val) in enumerate(self._bars):
             x = idx * (bar_w + gap)
+            self._bar_rects.append((x, x + bar_w + gap, label, val))
             is_today = idx == n - 1
             if max_v > 0.0 and val > 0.0:
-                bh = max(4.0, (val / max_v) * chart_h)
+                bh = max(6.0, (val / max_v) * chart_h)
                 if self._theme == "rainbow":
-                    col = QColor.fromHsl((190 + round(idx * 150 / max(1, n - 1))) % 360, 210, 165)
+                    col = QColor.fromHsl((120 + round(idx * 200 / max(1, n - 1))) % 360, 215, 165)
                 else:
                     f = idx / max(1, n - 1)
                     col = QColor(
@@ -1394,28 +1582,32 @@ class StatsBarChart(QWidget):
                         round(c1.blue() + (c2.blue() - c1.blue()) * f),
                     )
                 if not is_today:
-                    col.setAlpha(185)
+                    col.setAlpha(175)
             else:
                 bh = 3.0
-                col = QColor("#2a3140" if is_today else "#1e2330")
+                col = QColor("#3a3a33" if is_today else "#242420")
 
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(col)
             p.drawRoundedRect(QRectF(x, chart_h - bh, bar_w, bh), min(3.0, bar_w / 2.0), min(3.0, bar_w / 2.0))
             if show_labels:
-                p.setPen(QColor("#cbd5e1" if is_today else "#64748b"))
-                p.drawText(QRectF(x - 2.0, chart_h + 2.0, bar_w + 4.0, label_h), Qt.AlignmentFlag.AlignCenter, label)
+                p.setPen(QColor("#f4f1ea" if is_today else "#66645c"))
+                p.drawText(
+                    QRectF(x - 2.0, chart_h + 3.0, bar_w + 4.0, label_h),
+                    int(Qt.AlignmentFlag.AlignCenter),
+                    label,
+                )
 
         if not show_labels:
-            p.setPen(QColor("#64748b"))
+            p.setPen(QColor("#66645c"))
             p.drawText(
-                QRectF(0.0, chart_h + 2.0, w / 2.0, label_h),
+                QRectF(0.0, chart_h + 3.0, w / 2.0, label_h),
                 int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
                 "30d ago",
             )
-            p.setPen(QColor("#cbd5e1"))
+            p.setPen(QColor("#f4f1ea"))
             p.drawText(
-                QRectF(w / 2.0, chart_h + 2.0, w / 2.0, label_h),
+                QRectF(w / 2.0, chart_h + 3.0, w / 2.0, label_h),
                 int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
                 "today",
             )
@@ -1428,7 +1620,7 @@ class UpdateDialog(QDialog):
     def __init__(self, release: ReleaseInfo, icon: QIcon, stylesheet: str, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("updateDialog")
-        self.setWindowTitle("InfMouse Update")
+        self.setWindowTitle("INFM Update")
         self.setWindowIcon(icon)
         self.setStyleSheet(stylesheet)
         self.setFixedWidth(380)
@@ -1447,7 +1639,7 @@ class UpdateDialog(QDialog):
 
         text_col = QVBoxLayout()
         text_col.setSpacing(6)
-        self._title_lbl = QLabel("InfMouse Update Available")
+        self._title_lbl = QLabel("INFM Update Available")
         self._title_lbl.setObjectName("updateTitle")
         text_col.addWidget(self._title_lbl)
 
@@ -1497,11 +1689,11 @@ class UpdateDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
         self._skip_btn = QPushButton("Skip version")
-        self._skip_btn.setObjectName("topPill")
+        self._skip_btn.setObjectName("updateSecondary")
         self._skip_btn.setFixedHeight(32)
 
         self._later_btn = QPushButton("Later")
-        self._later_btn.setObjectName("topPill")
+        self._later_btn.setObjectName("updateSecondary")
         self._later_btn.setFixedHeight(32)
 
         self._update_btn = QPushButton("Update Now" if release.is_setup_exe else "Download from GitHub")
@@ -1543,8 +1735,31 @@ class UpdateDialog(QDialog):
         self.adjustSize()
 
 
-class InfMouseWindow(QWidget):
-    """Playful, low-clutter keep-awake window backed by a system tray icon."""
+def _migrate_legacy_settings(target: QSettings, legacy: QSettings | None = None) -> bool:
+    """Copy old InfMouse QSettings into INFM once if the new store is empty."""
+    if target.allKeys():
+        return False
+    source = legacy if legacy is not None else QSettings("InfMouse", "InfMouse")
+    keys = source.allKeys()
+    if not keys:
+        return False
+    for key in keys:
+        target.setValue(key, source.value(key))
+    target.sync()
+    return True
+
+
+def _format_clock(seconds: int) -> str:
+    total = max(0, int(seconds))
+    mins, secs = divmod(total, 60)
+    if mins >= 60:
+        hrs, mins = divmod(mins, 60)
+        return f"{hrs}:{mins:02d}:{secs:02d}"
+    return f"{mins:02d}:{secs:02d}"
+
+
+class INFMWindow(QWidget):
+    """Tactile pocket-hardware keep-awake window with side-by-side sliding views."""
 
     _update_check_ready = pyqtSignal(object, bool, bool)
     _update_download_progress = pyqtSignal(int, int)
@@ -1558,10 +1773,14 @@ class InfMouseWindow(QWidget):
     ) -> None:
         super().__init__()
         self.setObjectName("rootWindow")
-        self.setWindowTitle("InfMouse")
-        self.setFixedWidth(320)
+        self.setWindowTitle("INFM")
+        self.setFixedSize(320, 398)
 
-        self._settings = settings if settings is not None else QSettings("InfMouse", "InfMouse")
+        if settings is not None:
+            self._settings = settings
+        else:
+            self._settings = QSettings("INFM", "INFM")
+            _migrate_legacy_settings(self._settings)
         self._startup_subkey = startup_subkey
         self._check_updates_enabled = check_updates
         self._rng = random.Random()
@@ -1614,260 +1833,290 @@ class InfMouseWindow(QWidget):
         apply_dark_palette(QApplication.instance())
         self.setStyleSheet(build_stylesheet(self._theme_key))
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
-        root.setSpacing(12)
+        shell = QVBoxLayout(self)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
 
-        # Quiet header: compact status readout + aligned utility buttons
-        top_bar = QHBoxLayout()
-        top_bar.setSpacing(8)
-        self._status_pill = QLabel("● Watching")
-        self._status_pill.setObjectName("statusPill")
-        self._status_pill.setFixedHeight(28)
-        self._status_pill.setMinimumWidth(92)
-        top_bar.addWidget(self._status_pill)
+        # Compact status bar inside native titlebar (no duplicate min/close icons)
+        header = QWidget()
+        header.setFixedHeight(30)
+        top_bar = QHBoxLayout(header)
+        top_bar.setContentsMargins(16, 6, 12, 2)
+        top_bar.setSpacing(7)
+        self._status_led = QLabel()
+        self._status_led.setObjectName("statusLed")
+        self._status_led.setFixedSize(8, 8)
+        top_bar.addWidget(self._status_led)
+
+        self._status_tag = QLabel("WATCHING")
+        self._status_tag.setObjectName("statusTag")
+        self._status_tag.setMinimumWidth(68)
+        top_bar.addWidget(self._status_tag)
         top_bar.addStretch(1)
 
-        hide_btn = QPushButton("Tray")
-        hide_btn.setObjectName("topPill")
-        hide_btn.setFixedSize(56, 28)
-        hide_btn.setAutoDefault(False)
-        hide_btn.setDefault(False)
-        hide_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        hide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        hide_btn.setToolTip("Minimize to system tray")
-        hide_btn.clicked.connect(self.hide)
-        top_bar.addWidget(hide_btn)
-
-        quit_btn = QPushButton("Quit")
-        quit_btn.setObjectName("quitPill")
-        quit_btn.setFixedSize(56, 28)
+        quit_btn = QPushButton("QUIT")
+        quit_btn.setObjectName("quitLink")
+        quit_btn.setFixedHeight(20)
         quit_btn.setAutoDefault(False)
         quit_btn.setDefault(False)
         quit_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         quit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        quit_btn.setToolTip("Quit INFM completely")
         quit_btn.clicked.connect(self.quit_app)
         top_bar.addWidget(quit_btn)
-        root.addLayout(top_bar)
+        shell.addWidget(header)
 
-        # Playful interactive hero centerpiece
-        hero_box = QVBoxLayout()
-        hero_box.setSpacing(4)
-        hero_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # Fixed-viewport 3-page sliding deck (DIAL | STATS | TUNE)
+        self._dial_page = self._build_dial_page()
+        self._stats_page = self._build_stats_page()
+        self._tune_page = self._build_tune_page()
+        self._deck = SlidingDeck([self._dial_page, self._stats_page, self._tune_page])
+        shell.addWidget(self._deck, 1)
 
+        self._nav_rail = NavRail(["DIAL", "STATS", "TUNE"], self._set_page)
+        shell.addWidget(self._nav_rail)
+
+    def _build_dial_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(16, 2, 16, 10)
+        lay.setSpacing(0)
+
+        lay.addStretch(1)
         self._hero_btn = MouseHeroButton()
         self._hero_btn.clicked.connect(self.toggle_pause)
-        hero_box.addWidget(self._hero_btn, alignment=Qt.AlignmentFlag.AlignCenter)
-        hero_box.addSpacing(4)
+        lay.addWidget(self._hero_btn, alignment=Qt.AlignmentFlag.AlignCenter)
+        lay.addSpacing(2)
 
-        self._hero_title = QLabel("Watching")
-        self._hero_title.setObjectName("heroTitle")
-        self._hero_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hero_box.addWidget(self._hero_title)
+        self._hero_timer = QLabel("00:15")
+        self._hero_timer.setObjectName("heroTimer")
+        self._hero_timer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self._hero_timer)
 
-        self._hero_sub = QLabel("Tap orb to pause")
+        self._hero_sub = QLabel("Standing by · tap dial to pause")
         self._hero_sub.setObjectName("heroSub")
         self._hero_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hero_box.addWidget(self._hero_sub)
-        root.addLayout(hero_box)
+        lay.addWidget(self._hero_sub)
+        lay.addStretch(1)
 
-        # Clean 2-pill mode toggles grouped closely together
-        seg_group = QVBoxLayout()
-        seg_group.setSpacing(8)
-        self._still_btn, self._move_btn, mode_frame = self._make_seg_pair(
-            "Keep Still",
-            "Gentle Move",
-            lambda: self._set_mode(True),
-            lambda: self._set_mode(False),
-        )
-        seg_group.addWidget(mode_frame)
+        chip_row = QHBoxLayout()
+        chip_row.setSpacing(8)
+        self._mode_chip = QPushButton("◉ Still")
+        self._mode_chip.setObjectName("flipChip")
+        self._mode_chip.setFixedHeight(34)
+        self._mode_chip.setAutoDefault(False)
+        self._mode_chip.setDefault(False)
+        self._mode_chip.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._mode_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._mode_chip.clicked.connect(lambda: self._set_mode(not self._still_mode))
+        chip_row.addWidget(self._mode_chip, 1)
 
-        self._auto_btn, self._manual_btn, trigger_frame = self._make_seg_pair(
-            "Auto",
-            "Manual",
-            lambda: self._set_trigger_mode(False),
-            lambda: self._set_trigger_mode(True),
-        )
-        seg_group.addWidget(trigger_frame)
-        root.addLayout(seg_group)
+        self._trigger_chip = QPushButton("◐ Auto")
+        self._trigger_chip.setObjectName("flipChip")
+        self._trigger_chip.setFixedHeight(34)
+        self._trigger_chip.setAutoDefault(False)
+        self._trigger_chip.setDefault(False)
+        self._trigger_chip.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._trigger_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._trigger_chip.clicked.connect(lambda: self._set_trigger_mode(not self._tracker.manual_mode))
+        chip_row.addWidget(self._trigger_chip, 1)
+        lay.addLayout(chip_row)
+        lay.addSpacing(8)
 
-        # Compact always-visible fun stats summary strip
-        self._stats_btn = QPushButton()
-        self._stats_btn.setObjectName("statsStrip")
-        self._stats_btn.setFixedHeight(34)
-        self._stats_btn.setAutoDefault(False)
-        self._stats_btn.setDefault(False)
-        self._stats_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._stats_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._stats_btn.setToolTip("Show daily, weekly, and monthly escape stats")
-        strip_layout = QHBoxLayout(self._stats_btn)
-        strip_layout.setContentsMargins(12, 0, 12, 0)
-        strip_layout.setSpacing(8)
-        self._stats_strip_text = QLabel("0 escapes today")
-        self._stats_strip_text.setObjectName("statsStripText")
-        self._stats_strip_text.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._stats_strip_arrow = QLabel("Stats ▾")
-        self._stats_strip_arrow.setObjectName("statsStripArrow")
-        self._stats_strip_arrow.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        strip_layout.addWidget(self._stats_strip_text)
-        strip_layout.addStretch(1)
-        strip_layout.addWidget(self._stats_strip_arrow)
-        self._stats_btn.clicked.connect(self._toggle_stats)
-        root.addWidget(self._stats_btn)
+        self._ticket_btn = QPushButton()
+        self._ticket_btn.setObjectName("ticketBtn")
+        self._ticket_btn.setFixedHeight(34)
+        self._ticket_btn.setAutoDefault(False)
+        self._ticket_btn.setDefault(False)
+        self._ticket_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._ticket_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._ticket_btn.setToolTip("Open escape stats")
+        t_lay = QHBoxLayout(self._ticket_btn)
+        t_lay.setContentsMargins(12, 0, 12, 0)
+        t_lay.setSpacing(8)
+        t_tag = QLabel("TODAY")
+        t_tag.setObjectName("ticketTag")
+        t_tag.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._ticket_val = QLabel("0 escapes yet")
+        self._ticket_val.setObjectName("ticketVal")
+        self._ticket_val.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        t_arr = QLabel("→")
+        t_arr.setObjectName("ticketArrow")
+        t_arr.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        t_lay.addWidget(t_tag)
+        t_lay.addWidget(self._ticket_val)
+        t_lay.addStretch(1)
+        t_lay.addWidget(t_arr)
+        self._ticket_btn.clicked.connect(lambda: self._set_page(1))
+        lay.addWidget(self._ticket_btn)
+        return page
 
-        # Collapsible fun stats drawer
-        self._stats_card = QFrame()
-        self._stats_card.setObjectName("statsCard")
-        stats_root = QVBoxLayout(self._stats_card)
-        stats_root.setContentsMargins(12, 12, 12, 12)
-        stats_root.setSpacing(10)
+    def _build_stats_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(16, 4, 16, 10)
+        lay.setSpacing(0)
 
-        range_frame = QFrame()
-        range_frame.setObjectName("modeSeg")
-        range_frame.setFixedHeight(34)
-        range_layout = QHBoxLayout(range_frame)
-        range_layout.setContentsMargins(3, 3, 3, 3)
-        range_layout.setSpacing(4)
+        tab_row = QHBoxLayout()
+        tab_row.setSpacing(14)
         self._stats_tab_btns: dict[str, QPushButton] = {}
-        for key, label in (("day", "Day"), ("week", "Week"), ("month", "Month")):
+        for key, label in (("day", "DAY"), ("week", "WEEK"), ("month", "MONTH")):
             btn = QPushButton(label)
-            btn.setObjectName("segBtn")
+            btn.setObjectName("rangeTab")
             btn.setFixedHeight(26)
             btn.setAutoDefault(False)
             btn.setDefault(False)
             btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda _checked=False, k=key: self._set_stats_range(k))
-            range_layout.addWidget(btn, 1)
+            tab_row.addWidget(btn)
             self._stats_tab_btns[key] = btn
-        stats_root.addWidget(range_frame)
+        tab_row.addStretch(1)
+        self._stats_period_lbl = QLabel("TODAY")
+        self._stats_period_lbl.setObjectName("sectionTag")
+        tab_row.addWidget(self._stats_period_lbl)
+        lay.addLayout(tab_row)
+        lay.addSpacing(8)
 
-        rank_row = QHBoxLayout()
-        rank_row.setSpacing(8)
-        self._stats_rank_lbl = QLabel("Desk Prisoner")
-        self._stats_rank_lbl.setObjectName("statsRank")
-        rank_row.addWidget(self._stats_rank_lbl)
-        rank_row.addStretch(1)
-        self._stats_period_lbl = QLabel("Today")
-        self._stats_period_lbl.setObjectName("aboutLabel")
-        rank_row.addWidget(self._stats_period_lbl)
-        stats_root.addLayout(rank_row)
+        self._stats_hero_val = QLabel("0s")
+        self._stats_hero_val.setObjectName("statsHero")
+        lay.addWidget(self._stats_hero_val)
+
+        self._stats_rank_lbl = QLabel("DESK PRISONER · 0 escapes")
+        self._stats_rank_lbl.setObjectName("statsRankLine")
+        lay.addWidget(self._stats_rank_lbl)
+        lay.addSpacing(2)
 
         self._stats_headline_lbl = QLabel("No escapes today. Did you actually work?")
         self._stats_headline_lbl.setObjectName("statsHeadline")
         self._stats_headline_lbl.setWordWrap(True)
-        stats_root.addWidget(self._stats_headline_lbl)
+        lay.addWidget(self._stats_headline_lbl)
+        lay.addSpacing(8)
 
-        tiles_grid = QGridLayout()
-        tiles_grid.setSpacing(8)
+        self._stats_chart = StatsBarChart()
+        lay.addWidget(self._stats_chart)
+        lay.addStretch(1)
+
+        div = QFrame()
+        div.setObjectName("hairline")
+        lay.addWidget(div)
+        lay.addSpacing(8)
+
+        cols = QHBoxLayout()
+        cols.setSpacing(10)
         self._stats_vals: dict[str, QLabel] = {}
-        for idx, (key, title) in enumerate(
-            (("saves", "ESCAPES"), ("saved", "COVERED"), ("longest", "LONGEST"), ("pings", "NUDGES"))
-        ):
-            tile = QFrame()
-            tile.setObjectName("statsTile")
-            tile_lay = QVBoxLayout(tile)
-            tile_lay.setContentsMargins(10, 7, 10, 7)
-            tile_lay.setSpacing(2)
+        for key, title in (("saves", "ESCAPES"), ("longest", "LONGEST"), ("streak", "STREAK")):
+            col = QVBoxLayout()
+            col.setSpacing(1)
             k_lbl = QLabel(title)
             k_lbl.setObjectName("statsKey")
             v_lbl = QLabel("0")
             v_lbl.setObjectName("statsVal")
-            tile_lay.addWidget(k_lbl)
-            tile_lay.addWidget(v_lbl)
-            tiles_grid.addWidget(tile, idx // 2, idx % 2)
+            col.addWidget(k_lbl)
+            col.addWidget(v_lbl)
+            cols.addLayout(col, 1)
             self._stats_vals[key] = v_lbl
-        stats_root.addLayout(tiles_grid)
-
-        self._stats_chart = StatsBarChart()
-        stats_root.addWidget(self._stats_chart)
+        lay.addLayout(cols)
+        lay.addSpacing(8)
 
         self._stats_receipt_lbl = QLabel("0 coffees · 0 fake alibis · untouched")
         self._stats_receipt_lbl.setObjectName("statsReceipt")
         self._stats_receipt_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._stats_receipt_lbl.setWordWrap(True)
-        stats_root.addWidget(self._stats_receipt_lbl)
+        lay.addWidget(self._stats_receipt_lbl)
+        return page
 
-        self._stats_card.hide()
-        root.addWidget(self._stats_card)
+    def _build_tune_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(16, 6, 16, 8)
+        lay.setSpacing(0)
 
-        # Collapsible tuning drawer aligned on a 2-column 4px grid
-        self._tune_card = QFrame()
-        self._tune_card.setObjectName("tuneCard")
-        tune_root = QVBoxLayout(self._tune_card)
-        tune_root.setContentsMargins(12, 12, 12, 12)
-        tune_root.setSpacing(12)
+        sec_settings = QLabel("SETTINGS")
+        sec_settings.setObjectName("sectionTag")
+        lay.addWidget(sec_settings)
+        lay.addSpacing(2)
 
-        tune_grid = QGridLayout()
-        tune_grid.setHorizontalSpacing(12)
-        tune_grid.setVerticalSpacing(4)
-        tune_grid.setColumnStretch(0, 1)
-        tune_grid.setColumnStretch(1, 1)
-
-        lbl_wait = QLabel("Idle wait")
-        lbl_wait.setObjectName("tuneLabel")
         self._idle_spin = StepperSpin(3, 600, 15, " s")
-        tune_grid.addWidget(lbl_wait, 0, 0)
-        tune_grid.addWidget(self._idle_spin, 1, 0)
-
-        lbl_int = QLabel("Interval")
-        lbl_int.setObjectName("tuneLabel")
         self._interval_spin = StepperSpin(2, 300, 8, " s")
-        tune_grid.addWidget(lbl_int, 0, 1)
-        tune_grid.addWidget(self._interval_spin, 1, 1)
-
-        lbl_radius = QLabel("Circle radius")
-        lbl_radius.setObjectName("tuneLabel")
         self._radius_spin = StepperSpin(8, 150, 28, " px")
-        tune_grid.setRowMinimumHeight(2, 6)
-        tune_grid.addWidget(lbl_radius, 3, 0, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
-        tune_grid.addWidget(self._radius_spin, 3, 1)
-        tune_root.addLayout(tune_grid)
+        self._hotkey_btn = QPushButton("Ctrl + Alt + M")
+        self._hotkey_btn.setObjectName("hotkeyChip")
+        self._hotkey_btn.setFixedHeight(26)
+        self._hotkey_btn.setAutoDefault(False)
+        self._hotkey_btn.setDefault(False)
+        self._hotkey_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._hotkey_btn.clicked.connect(self._cycle_hotkey)
 
-        self._startup_chk = CleanCheckBox("Start with Windows")
-        self._startup_chk.setObjectName("tuneCheck")
-        self._startup_chk.setFixedHeight(20)
-        self._startup_chk.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._startup_chk.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._startup_chk = ToggleSwitch()
         self._startup_chk.clicked.connect(self._set_autostart)
-        tune_root.addWidget(self._startup_chk)
 
-        theme_row = QHBoxLayout()
-        theme_row.setSpacing(6)
-        lbl_theme = QLabel("Dial color")
-        lbl_theme.setObjectName("tuneLabel")
-        theme_row.addWidget(lbl_theme)
-        theme_row.addStretch(1)
+        rows = (
+            ("Idle wait", self._idle_spin),
+            ("Ping every", self._interval_spin),
+            ("Orbit size", self._radius_spin),
+            ("Hotkey", self._hotkey_btn),
+            ("Launch on boot", self._startup_chk),
+        )
+        for idx, (label, widget) in enumerate(rows):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(8)
+            row_w = QWidget()
+            row_w.setFixedHeight(35)
+            row_w.setLayout(row)
+            lbl = QLabel(label)
+            lbl.setObjectName("rowLabel")
+            row.addWidget(lbl)
+            row.addStretch(1)
+            row.addWidget(widget)
+            lay.addWidget(row_w)
+            if idx < len(rows) - 1:
+                line = QFrame()
+                line.setObjectName("hairline")
+                lay.addWidget(line)
+
+        lay.addSpacing(10)
+        sec_color = QLabel("DIAL COLOR")
+        sec_color.setObjectName("sectionTag")
+        lay.addWidget(sec_color)
+        lay.addSpacing(6)
+
+        swatch_row = QHBoxLayout()
+        swatch_row.setSpacing(10)
         self._swatch_btns: dict[str, QPushButton] = {}
         for key, (label, _, _, _, _) in THEME_PRESETS.items():
             swatch = QPushButton()
             swatch.setObjectName("swatchBtn")
-            swatch.setFixedSize(22, 22)
+            swatch.setFixedSize(28, 28)
             swatch.setAutoDefault(False)
             swatch.setDefault(False)
             swatch.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            swatch.setIcon(make_swatch_icon(key, 14))
+            swatch.setIcon(make_swatch_icon(key, 18))
             swatch.setCursor(Qt.CursorShape.PointingHandCursor)
             swatch.setToolTip(label)
             swatch.clicked.connect(lambda _checked=False, k=key: self._set_theme(k))
-            theme_row.addWidget(swatch)
+            swatch_row.addWidget(swatch)
             self._swatch_btns[key] = swatch
-        tune_root.addLayout(theme_row)
+        swatch_row.addStretch(1)
+        lay.addLayout(swatch_row)
 
-        divider = QFrame()
-        divider.setObjectName("tuneDivider")
-        tune_root.addWidget(divider)
+        lay.addStretch(1)
+        footer_line = QFrame()
+        footer_line.setObjectName("hairline")
+        lay.addWidget(footer_line)
+        lay.addSpacing(6)
 
         about_row = QHBoxLayout()
         about_row.setSpacing(8)
-        self._about_label = QLabel(f"v{APP_VERSION} · © 2026 {APP_AUTHOR}")
-        self._about_label.setObjectName("aboutLabel")
+        self._about_label = QLabel(f"INFM v{APP_VERSION}")
+        self._about_label.setObjectName("verLabel")
         about_row.addWidget(self._about_label)
         about_row.addStretch(1)
 
-        self._feedback_btn = QPushButton("Feedback ↗")
-        self._feedback_btn.setObjectName("feedbackBtn")
-        self._feedback_btn.setFixedHeight(28)
+        self._feedback_btn = QPushButton(f"{APP_AUTHOR} · Feedback ↗")
+        self._feedback_btn.setObjectName("creditLink")
         self._feedback_btn.setAutoDefault(False)
         self._feedback_btn.setDefault(False)
         self._feedback_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
@@ -1875,47 +2124,8 @@ class InfMouseWindow(QWidget):
         self._feedback_btn.setToolTip(f"mailto:{FEEDBACK_EMAIL}")
         self._feedback_btn.clicked.connect(self._open_feedback)
         about_row.addWidget(self._feedback_btn)
-        tune_root.addLayout(about_row)
-
-        self._tune_card.hide()
-        root.addWidget(self._tune_card)
-
-        # Quiet footer: aligned 32px utility controls
-        footer = QHBoxLayout()
-        footer.setSpacing(8)
-        self._hotkey_btn = QPushButton("Ctrl + Alt + M")
-        self._hotkey_btn.setObjectName("footerChip")
-        self._hotkey_btn.setFixedHeight(32)
-        self._hotkey_btn.setAutoDefault(False)
-        self._hotkey_btn.setDefault(False)
-        self._hotkey_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._hotkey_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._hotkey_btn.setToolTip("Global pause/resume hotkey (click to switch)")
-        self._hotkey_btn.clicked.connect(self._cycle_hotkey)
-        footer.addWidget(self._hotkey_btn)
-
-        footer.addStretch(1)
-
-        self._theme_btn = QPushButton()
-        self._theme_btn.setObjectName("themePill")
-        self._theme_btn.setFixedSize(32, 32)
-        self._theme_btn.setAutoDefault(False)
-        self._theme_btn.setDefault(False)
-        self._theme_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._theme_btn.clicked.connect(self._cycle_theme)
-        footer.addWidget(self._theme_btn)
-
-        self._tune_btn = QPushButton("Tune ▾")
-        self._tune_btn.setObjectName("tuneBtn")
-        self._tune_btn.setFixedHeight(32)
-        self._tune_btn.setAutoDefault(False)
-        self._tune_btn.setDefault(False)
-        self._tune_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self._tune_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._tune_btn.clicked.connect(self._toggle_tune)
-        footer.addWidget(self._tune_btn)
-        root.addLayout(footer)
+        lay.addLayout(about_row)
+        return page
 
     def _build_tray(self) -> None:
         self._tray = QSystemTrayIcon(self)
@@ -1980,26 +2190,44 @@ class InfMouseWindow(QWidget):
             self._update_init_timer.start()
             self._update_repeat_timer.start()
 
-    def _make_seg_pair(self, left_text: str, right_text: str, on_left, on_right):
-        frame = QFrame()
-        frame.setObjectName("modeSeg")
-        frame.setFixedHeight(36)
-        layout = QHBoxLayout(frame)
-        layout.setContentsMargins(3, 3, 3, 3)
-        layout.setSpacing(4)
-        buttons = []
-        for label, handler in ((left_text, on_left), (right_text, on_right)):
-            btn = QPushButton(label)
-            btn.setObjectName("segBtn")
-            btn.setFixedHeight(28)
-            btn.setAutoDefault(False)
-            btn.setDefault(False)
-            btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.clicked.connect(handler)
-            layout.addWidget(btn, 1)
-            buttons.append(btn)
-        return buttons[0], buttons[1], frame
+    def _set_page(self, idx: int, animate: bool = True) -> None:
+        self._deck.set_index(idx, animate=animate)
+        self._nav_rail.set_index(idx, animate=animate)
+        if idx == 1:
+            self._last_stats_card_key = None
+            self._refresh_stats_ui()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        if not isinstance(QApplication.focusWidget(), QSpinBox):
+            if event.key() == Qt.Key.Key_Right:
+                self._set_page((self._deck.index + 1) % 3)
+                return
+            if event.key() == Qt.Key.Key_Left:
+                self._set_page((self._deck.index - 1) % 3)
+                return
+        super().keyPressEvent(event)
+
+    def _apply_theme_ui(self) -> None:
+        self.setStyleSheet(build_stylesheet(self._theme_key))
+        _, pri, _, _, _ = THEME_PRESETS[self._theme_key]
+        self._startup_chk.set_accent(pri)
+        for key, btn in self._swatch_btns.items():
+            selected = key == self._theme_key
+            if btn.property("selected") != selected:
+                btn.setProperty("selected", selected)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+
+    def _set_theme(self, theme_key: str) -> None:
+        if theme_key not in THEME_PRESETS:
+            return
+        self._theme_key = theme_key
+        self._apply_theme_ui()
+        self._save_settings()
+        self._refresh_ui(idle_ms=get_idle_info()[0])
+
+    def _open_feedback(self) -> None:
+        QDesktopServices.openUrl(QUrl(f"mailto:{FEEDBACK_EMAIL}?subject=INFM%20v{APP_VERSION}%20Feedback"))
 
     def _load_settings(self) -> None:
         self._still_mode = self._settings.value("still_mode", True, type=bool)
@@ -2032,34 +2260,6 @@ class InfMouseWindow(QWidget):
         self._settings.setValue("theme", self._theme_key)
         self._settings.setValue("hotkey_idx", self._hotkey_idx)
 
-    def _apply_theme_ui(self) -> None:
-        self.setStyleSheet(build_stylesheet(self._theme_key))
-        label = THEME_PRESETS[self._theme_key][0]
-        self._theme_btn.setIcon(make_swatch_icon(self._theme_key, 14))
-        self._theme_btn.setToolTip(f"Color: {label} (click to switch)")
-        for key, btn in self._swatch_btns.items():
-            selected = key == self._theme_key
-            if btn.property("selected") != selected:
-                btn.setProperty("selected", selected)
-                btn.style().unpolish(btn)
-                btn.style().polish(btn)
-
-    def _set_theme(self, theme_key: str) -> None:
-        if theme_key not in THEME_PRESETS:
-            return
-        self._theme_key = theme_key
-        self._apply_theme_ui()
-        self._save_settings()
-        self._refresh_ui(idle_ms=get_idle_info()[0])
-
-    def _cycle_theme(self) -> None:
-        keys = list(THEME_PRESETS)
-        next_idx = (keys.index(self._theme_key) + 1) % len(keys)
-        self._set_theme(keys[next_idx])
-
-    def _open_feedback(self) -> None:
-        QDesktopServices.openUrl(QUrl(f"mailto:{FEEDBACK_EMAIL}?subject=InfMouse%20v{APP_VERSION}%20Feedback"))
-
     def check_for_updates(self, manual: bool = False) -> None:
         """Query GitHub Releases in the background and emit results onto the GUI thread."""
         if self._quitting or self._checking_updates:
@@ -2089,7 +2289,7 @@ class InfMouseWindow(QWidget):
             self._show_update_popup(release)
         elif manual:
             msg = "Could not check GitHub Releases right now." if failed else f"You are running the latest version (v{APP_VERSION})."
-            self._tray.showMessage("InfMouse Updates", msg, QSystemTrayIcon.MessageIcon.Information, 3000)
+            self._tray.showMessage("INFM Updates", msg, QSystemTrayIcon.MessageIcon.Information, 3000)
 
     def _show_update_popup(self, release: ReleaseInfo) -> None:
         if self._update_dialog is not None and self._update_dialog.isVisible():
@@ -2181,7 +2381,7 @@ class InfMouseWindow(QWidget):
             return
         if dlg is not None:
             dlg._progress.setRange(0, 0)
-            dlg._status_lbl.setText("Installing update and restarting InfMouse...")
+            dlg._status_lbl.setText("Installing update and restarting INFM...")
             dlg._later_btn.setEnabled(False)
             dlg.adjustSize()
         QApplication.processEvents()
@@ -2190,6 +2390,9 @@ class InfMouseWindow(QWidget):
 
     def _init_autostart(self) -> None:
         cmd = get_startup_command(__file__)
+        if is_autostart_enabled(value_name=LEGACY_STARTUP_VALUE_NAME, subkey=self._startup_subkey):
+            set_autostart_enabled(False, value_name=LEGACY_STARTUP_VALUE_NAME, subkey=self._startup_subkey)
+            set_autostart_enabled(True, command=cmd, subkey=self._startup_subkey)
         if getattr(sys, "frozen", False):
             if not self._settings.contains("autostart_initialized"):
                 set_autostart_enabled(True, command=cmd, subkey=self._startup_subkey)
@@ -2238,27 +2441,6 @@ class InfMouseWindow(QWidget):
                 break
         self._refresh_ui(idle_ms=get_idle_info()[0])
 
-    def _toggle_tune(self) -> None:
-        visible = self._tune_card.isHidden()
-        if visible and not self._stats_card.isHidden():
-            self._stats_card.hide()
-            self._stats_strip_arrow.setText("Stats ▾")
-        self._tune_card.setVisible(visible)
-        self._tune_btn.setText("Tune ▴" if visible else "Tune ▾")
-        self.adjustSize()
-
-    def _toggle_stats(self) -> None:
-        visible = self._stats_card.isHidden()
-        if visible and not self._tune_card.isHidden():
-            self._tune_card.hide()
-            self._tune_btn.setText("Tune ▾")
-        self._stats_card.setVisible(visible)
-        self._stats_strip_arrow.setText("Stats ▴" if visible else "Stats ▾")
-        self._last_stats_card_key = None
-        if visible:
-            self._refresh_stats_ui()
-        self.adjustSize()
-
     def _set_stats_range(self, range_key: str) -> None:
         if range_key not in ("day", "week", "month"):
             return
@@ -2275,11 +2457,11 @@ class InfMouseWindow(QWidget):
         if strip_key != self._last_stats_strip_key:
             self._last_stats_strip_key = strip_key
             if today_saves <= 0:
-                self._stats_strip_text.setText("0 escapes today")
+                self._ticket_val.setText("0 escapes yet")
             else:
-                self._stats_strip_text.setText(f"Saved {today_saves}× today · {format_duration(today_saved_s)}")
+                self._ticket_val.setText(f"{today_saves}× · {format_duration(today_saved_s)}")
 
-        if self._stats_card.isHidden():
+        if self._deck.index != 1:
             return
 
         for key, btn in self._stats_tab_btns.items():
@@ -2304,15 +2486,29 @@ class InfMouseWindow(QWidget):
             return
         self._last_stats_card_key = card_key
 
-        self._stats_rank_lbl.setText(str(info["rank"]))
-        self._stats_period_lbl.setText({"day": "Today", "week": "Last 7d", "month": "Last 30d"}[self._stats_range])
-        self._stats_headline_lbl.setText(str(info["headline"]))
-        self._stats_vals["saves"].setText(f"{info['saves']}×")
-        self._stats_vals["saved"].setText(format_duration(int(info["saved_s"])))
+        escapes = int(info["saves"])
+        saved_s = int(info["saved_s"])
+        dur_text = format_duration(saved_s)
+        self._stats_hero_val.setText(dur_text)
+        self._stats_period_lbl.setText({"day": "TODAY", "week": "7 DAYS", "month": "30 DAYS"}[self._stats_range])
+        esc_word = "escape" if escapes == 1 else "escapes"
+        self._stats_rank_lbl.setText(f"{str(info['rank']).upper()} · {escapes} {esc_word}")
+        # Keep durations like "3h 03m." together when wrapping the headline.
+        self._stats_headline_lbl.setText(str(info["headline"]).replace(dur_text, dur_text.replace(" ", "\u00a0")))
+        self._stats_vals["saves"].setText(f"{escapes}×")
         self._stats_vals["longest"].setText(format_duration(int(info["longest_s"])))
-        self._stats_vals["pings"].setText(str(info["pings"]))
+        self._stats_vals["streak"].setText(f"{info['streak']}d")
         self._stats_chart.set_data(info["bars"], self._theme_key)
-        self._stats_receipt_lbl.setText(str(info["receipt"]))
+        pings = int(info["pings"])
+        if saved_s <= 0:
+            receipt = "0 coffees · 0 fake alibis · untouched"
+        elif saved_s < 1200:
+            receipt = f"≈ {saved_s // 30} reels · {pings} fake nudges"
+        elif saved_s < 7200:
+            receipt = f"≈ {saved_s / 240:.1f} coffees · {saved_s / 1200:.1f} naps · {pings} nudges"
+        else:
+            receipt = f"≈ {saved_s / 1320:.1f} sitcom eps · {saved_s / 240:.0f} coffees · {pings} nudges"
+        self._stats_receipt_lbl.setText(receipt)
 
     def _set_mode(self, still: bool) -> None:
         if self._tracker.manual_mode and not still:
@@ -2553,49 +2749,49 @@ class InfMouseWindow(QWidget):
 
         if self._session_locked:
             idle_ratio = 0.0
-            self._hero_title.setText("Session locked")
-            self._hero_sub.setText("Stopped until you unlock")
+            self._hero_timer.setText("LOCKED")
+            self._hero_sub.setText("Paused until you unlock")
             tray_state = "Locked"
             toggle_text = "Locked"
-            badge_key, badge_text, dial_accent = "locked", "● Locked", "#fb7185"
+            led_key, dial_accent = "locked", "#ff6b4a"
         elif state == MoverState.ACTIVE:
             idle_ratio = 1.0
-            self._hero_title.setText("Keeping PC awake")
+            self._hero_timer.setText(_format_clock(self._stats._session_ms // 1000))
             mode_suffix = " (Manual)" if self._tracker.manual_mode else ""
             if self._input_blocked:
                 self._hero_sub.setText("OS blocked input · retrying")
                 tray_state = "Active (OS blocked)"
             elif self._step_timer.isActive():
-                self._hero_sub.setText(f"Gliding gently · {moves} {unit}")
+                self._hero_sub.setText(f"Orbiting gently · {moves} {unit}")
                 tray_state = f"Active{mode_suffix}"
             else:
                 rem_s = max(0, (self._tracker.next_move_at_ms - int(time.monotonic() * 1000) + 999) // 1000)
                 self._hero_sub.setText(f"{moves} {unit} · next in {rem_s}s")
                 tray_state = f"Active{mode_suffix}"
             toggle_text = "Stop" if self._tracker.manual_mode else "Pause"
-            badge_key, badge_text, dial_accent = "active", "● Awake", "#34d399"
+            led_key, dial_accent = "active", "#34d399"
         elif state == MoverState.WATCHING:
             idle_ratio = min(1.0, idle_ms / max(1, wait_s * 1000))
             rem_wait = max(0, wait_s - idle_ms // 1000)
-            self._hero_title.setText("Watching for idle")
-            self._hero_sub.setText(f"Starts in {rem_wait}s · tap orb to pause")
+            self._hero_timer.setText(_format_clock(rem_wait))
+            self._hero_sub.setText("Standing by · tap to pause")
             tray_state = "Watching"
             toggle_text = "Pause"
-            badge_key, badge_text, dial_accent = "watching", "● Watching", "#38bdf8"
+            led_key, dial_accent = "watching", "#38bdf8"
         elif self._tracker.manual_mode:
             idle_ratio = 0.0
-            self._hero_title.setText("Manual standby")
-            self._hero_sub.setText("Tap orb or press hotkey to start")
+            self._hero_timer.setText("READY")
+            self._hero_sub.setText("Tap or press hotkey to go")
             tray_state = "Manual standby"
             toggle_text = "Start"
-            badge_key, badge_text, dial_accent = "manual", "● Manual", "#f59e0b"
+            led_key, dial_accent = "manual", "#fbbf24"
         else:
             idle_ratio = 0.0
-            self._hero_title.setText("Sleeping")
-            self._hero_sub.setText("Tap orb or press hotkey to wake")
+            self._hero_timer.setText("PAUSED")
+            self._hero_sub.setText("Off duty · tap to wake")
             tray_state = "Paused"
             toggle_text = "Resume"
-            badge_key, badge_text, dial_accent = "paused", "● Paused", "#64748b"
+            led_key, dial_accent = "paused", "#57534e"
 
         self._hero_btn.set_status(
             state,
@@ -2605,30 +2801,27 @@ class InfMouseWindow(QWidget):
             theme=self._theme_key,
             locked=self._session_locked,
         )
-        if self._status_pill.property("badgeState") != badge_key:
-            self._status_pill.setProperty("badgeState", badge_key)
-            self._status_pill.style().unpolish(self._status_pill)
-            self._status_pill.style().polish(self._status_pill)
-        if self._status_pill.text() != badge_text:
-            self._status_pill.setText(badge_text)
-            self._status_pill.updateGeometry()
+        if self._status_led.property("ledState") != led_key:
+            self._status_led.setProperty("ledState", led_key)
+            self._status_led.style().unpolish(self._status_led)
+            self._status_led.style().polish(self._status_led)
+        status_text = {"active": "AWAKE", "watching": "WATCHING", "manual": "MANUAL", "locked": "LOCKED", "paused": "PAUSED"}[led_key]
+        if self._status_tag.text() != status_text:
+            self._status_tag.setText(status_text)
 
-        # Re-polish segmented buttons when active property changes.
         manual = self._tracker.manual_mode
-        for btn, active in (
-            (self._still_btn, self._still_mode),
-            (self._move_btn, not self._still_mode),
-            (self._auto_btn, not manual),
-            (self._manual_btn, manual),
-        ):
-            if btn.property("active") != active:
-                btn.setProperty("active", active)
+        self._mode_chip.setText("◉ Still" if self._still_mode else "◎ Orbit")
+        self._trigger_chip.setText("◑ Manual" if manual else "◐ Auto")
+        for btn, is_alt in ((self._mode_chip, not self._still_mode), (self._trigger_chip, manual)):
+            if btn.property("alt") != is_alt:
+                btn.setProperty("alt", is_alt)
                 btn.style().unpolish(btn)
                 btn.style().polish(btn)
 
         self._idle_spin.setEnabled(not manual)
-        self._move_btn.setEnabled(not manual)
-        self._move_btn.setToolTip("Gentle Move is only available in Auto mode" if manual else "")
+        self._mode_chip.setEnabled(not manual)
+        self._mode_chip.setToolTip("Orbit mode is only available in Auto mode" if manual else "Switch between Still and Orbit")
+        self._trigger_chip.setToolTip("Switch between Auto idle detection and Manual control")
         self._radius_spin.setEnabled(not self._still_mode and not manual)
         self._tray_manual_action.setChecked(manual)
         self._hotkey_btn.setText(hotkey)
@@ -2641,7 +2834,7 @@ class InfMouseWindow(QWidget):
         self._tray_toggle_action.setText(f"{toggle_text} ({hotkey})" if self._hotkey_registered else toggle_text)
         self._tray_status_action.setText(f"Status: {tray_state}")
         self._tray.setToolTip(
-            f"InfMouse — {tray_state} [{hotkey}]" if self._hotkey_registered else f"InfMouse — {tray_state}"
+            f"INFM — {tray_state} [{hotkey}]" if self._hotkey_registered else f"INFM — {tray_state}"
         )
 
         self._refresh_stats_ui()
@@ -2685,7 +2878,7 @@ class InfMouseWindow(QWidget):
                 else "Click the tray icon anytime to show or pause."
             )
             self._tray.showMessage(
-                "InfMouse is running in the tray",
+                "INFM is running in the tray",
                 hint,
                 QSystemTrayIcon.MessageIcon.Information,
                 2500,
@@ -2741,18 +2934,18 @@ def _acquire_single_instance(on_show, server_name: str = SINGLE_INSTANCE_KEY) ->
 def main() -> int:
     set_app_user_model_id(APP_USER_MODEL_ID)
     app = QApplication(sys.argv)
-    app.setApplicationName("InfMouse")
+    app.setApplicationName("INFM")
     app.setApplicationVersion(APP_VERSION)
-    app.setOrganizationName(APP_AUTHOR)
+    app.setOrganizationName("INFM")
     app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
 
-    holder: list[InfMouseWindow] = []
+    holder: list[INFMWindow] = []
     server = _acquire_single_instance(lambda: holder[0]._show_window() if holder else None)
     if server is None:
         return 0
 
-    window = InfMouseWindow()
+    window = INFMWindow()
     holder.append(window)
 
     hotkey_filter = GlobalHotkeyFilter(

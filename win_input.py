@@ -41,7 +41,7 @@ ES_SYSTEM_REQUIRED = 0x00000001
 ES_DISPLAY_REQUIRED = 0x00000002
 
 RUN_KEY_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-STARTUP_VALUE_NAME = "InfMouse"
+STARTUP_VALUE_NAME = "INFM"
 
 ULONG_PTR = ctypes.c_size_t
 
@@ -252,7 +252,7 @@ def set_keep_awake(enabled: bool) -> bool:
 
 
 def get_startup_command(app_script: str | None = None) -> str:
-    """Build the command registered under HKCU Run for launching InfMouse minimized."""
+    """Build the command registered under HKCU Run for launching INFM minimized."""
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --minimized'
     exe_dir = os.path.dirname(sys.executable)
@@ -263,7 +263,7 @@ def get_startup_command(app_script: str | None = None) -> str:
 
 
 def is_autostart_enabled(value_name: str = STARTUP_VALUE_NAME, subkey: str = RUN_KEY_PATH) -> bool:
-    """Return True if the Windows Run entry for InfMouse exists."""
+    """Return True if the Windows Run entry for INFM exists."""
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_READ) as key:
             val, _ = winreg.QueryValueEx(key, value_name)

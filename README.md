@@ -1,12 +1,12 @@
-<img src="assets/logo.png" width="76" alt="InfMouse logo" />
+<img src="assets/logo.png" width="76" alt="INFM logo" />
 
-# InfMouse
+# INFM
 
-A lightweight Windows desktop and system-tray utility that keeps your session awake only when you step away.
+A lightweight Windows pocket-hardware utility that keeps your session awake only when you step away — with a side-by-side sliding **DIAL / STATS / TUNE** deck.
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v2.5** changelog (playful **Day / Week / Month** escape stats drawer with sparkline, ranks & streaks; plus v2.4's silent self-update fix, ~35% smaller build, upgraded update pop-up, sculpted `-45°` cursor emblem, automated GitHub release CI, and dark graphite UI).
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v3.0** changelog (renamed from InfMouse to **INFM**, warm matte hardware redesign, `220 ms` side-by-side sliding views, live dial stopwatch, thermal-receipt stats, and one-time settings/startup migration).
 
 ## Features
 
@@ -17,8 +17,8 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full **v2.5** changelog (playfu
 - **UIPI / OS-block awareness** — Checks `SendInput` return values and surfaces `OS blocked input · retrying` instead of counting failed pings when an elevated window or lock screen blocks synthetic input.
 - **Lock-screen pause & auto-resume** — Subscribes to Windows session notifications (`WM_WTSSESSION_CHANGE`); stops immediately when the PC locks (`WTS_SESSION_LOCK`) and resumes your previous active/watching state as soon as you unlock (`WTS_SESSION_UNLOCK`).
 - **Live taskbar & tray status icons** — Updates both the system tray icon and Windows taskbar button (via explicit `AppUserModelID`, multi-DPI `16–64 px` icons, and `ITaskbarList3` overlay badges): sky-blue ring while **Watching**, bright emerald green while **Awake**, and muted slate while **Paused**, plus a custom dial with **6 dial colors** (`Prism`, `Emerald`, `Electric`, `Neon Rose`, `Solar`, `Ultraviolet`).
-- **In-app GitHub auto-updater** — Checks `sarashsahu/infmouse-mousemover` GitHub Releases automatically (`4 s` after startup and every `12 h`, plus **Tray → Check for Updates**); clicking **Update Now** downloads the setup inside the app with live progress, verifies SHA-256 + PE signature/host integrity, installs silently, and relaunches InfMouse automatically.
-- **Fun escape stats (`Day / Week / Month`)** — Compact summary strip above the footer expands into a stats drawer showing away saves, active cover time, longest escape, nudges, a theme-colored `7d`/`30d` sparkline, streaks, cheeky ranks, and fun unit conversions (stored for 90 days under `stats_daily` in `QSettings`).
+- **In-app GitHub auto-updater** — Checks `sarashsahu/infmouse-mousemover` GitHub Releases automatically (`4 s` after startup and every `12 h`, plus **Tray → Check for Updates**); clicking **Update Now** downloads the setup inside the app with live progress, verifies SHA-256 + PE signature/host integrity, installs silently, and relaunches INFM automatically.
+- **Fun escape stats (`DAY / WEEK / MONTH`)** — Fixed-size **STATS** screen (slides in beside **DIAL**) with a hero cover-time readout, stepped `7d`/`30d` bar chart with hover tooltips, `ESCAPES / LONGEST / STREAK` readouts, cheeky ranks, and a thermal-receipt conversion line (stored for 90 days under `stats_daily` in `QSettings("INFM", "INFM")`, auto-migrated once from legacy `InfMouse`).
 - **System tray, persistence & single instance** — Remembers mode, timings, dial color, and hotkey via `QSettings`, minimizes to the tray on close, supports `--minimized` / **Start with Windows** (`HKCU\...\Run`), and raises the existing window if launched a second time.
 
 ## Quick Start
@@ -46,7 +46,7 @@ python build_exe.py
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer.iss
 ```
 
-This builds the intermediate `dist\InfMouse.exe` and outputs the dark-themed setup wizard `app setup\InfMouseSetup.exe` (v2.5) (stops any running instance, removes any previous installed version automatically, adds Start Menu & Desktop shortcuts, optional Windows startup `--minimized`, and standard *Installed apps* uninstaller). On first launch, `InfMouse.exe` also registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `--minimized` (toggleable anytime from **Tune → Start with Windows** or the tray menu).
+This builds the intermediate `dist\INFM.exe` and outputs the dark-themed setup wizard `app setup\INFMSetup.exe` (v3.0) (stops any running `INFM.exe` or legacy `InfMouse.exe`, removes any previous installed version automatically, adds Start Menu & Desktop shortcuts, optional Windows startup `--minimized`, and standard *Installed apps* uninstaller). On first launch, `INFM.exe` also registers `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`INFM`) with `--minimized` (toggleable anytime from **TUNE → Launch on boot** or the tray menu).
 
 ## Controls & Settings
 
@@ -58,13 +58,13 @@ This builds the intermediate `dist\InfMouse.exe` and outputs the dark-themed set
 | **Idle wait** (`Tune`) | `3–600 s` of inactivity before activating (`Auto` mode) | `15 s` |
 | **Interval** (`Tune`) | `2–300 s` base cadence (`±35%` jitter) | `8 s` |
 | **Circle radius** (`Tune`) | `8–150 px` loop radius (`Gentle Move` mode) | `28 px` |
-| **Dial color** (Footer & `Tune`) | `Prism` (animated rainbow), `Emerald`, `Electric`, `Neon Rose`, `Solar`, `Ultraviolet` | `Prism` |
-| **Hotkey chip** (bottom-left) | Cycle `HOTKEY_PRESETS` (or retry if `No hotkey`) | `Ctrl + Alt + M` |
-| **Start with Windows** (`Tune` / Tray) | Register/remove `HKCU\...\Run` entry (`--minimized`) | `On` for `.exe` |
-| **Feedback ↗** (`Tune`) | Open `mailto:sarashsahu.me@gmail.com` for improvements | `v2.0 · © 2026 sarashsahu` |
+| **Dial color** (`TUNE`) | `Prism` (animated rainbow), `Acid Mint`, `Volt`, `Coral`, `Amber`, `Grape` | `Prism` |
+| **Hotkey chip** (`TUNE`) | Cycle `HOTKEY_PRESETS` (or retry if `No hotkey`) | `Ctrl + Alt + M` |
+| **Launch on boot** (`TUNE` / Tray) | Register/remove `HKCU\...\Run\INFM` entry (`--minimized`) | `On` for `.exe` |
+| **Feedback ↗** (`TUNE`) | Open `mailto:sarashsahu.me@gmail.com` for improvements | `INFM v3.0` |
 | **Tray / Close button** | Minimize to system tray (`Quit` exits completely) | — |
 
-Settings are saved automatically via `QSettings("InfMouse", "InfMouse")` (Windows Registry under `HKCU\Software\InfMouse\InfMouse`).
+Settings are saved automatically via `QSettings("INFM", "INFM")` (Windows Registry under `HKCU\Software\INFM\INFM`, copied once from `InfMouse` if present).
 
 ## How It Works
 
@@ -79,7 +79,7 @@ Settings are saved automatically via `QSettings("InfMouse", "InfMouse")` (Window
 ```
 
 - While `Watching`, the outer ring fills toward your configured `Idle wait`.
-- While `Active`, `SetThreadExecutionState` keeps the system and display awake and InfMouse sends either a zero-displacement mouse ping (`Keep Still`) or a circular glide back to the starting point (`Gentle Move`) every jittered interval.
+- While `Active`, `SetThreadExecutionState` keeps the system and display awake and INFM sends either a zero-displacement mouse ping (`Still`) or a circular glide back to the starting point (`Orbit`) every jittered interval.
 - The moment you touch the mouse or keyboard, `IdleStateTracker` drops back to `Watching`.
 
 ## Code Snippets
@@ -149,14 +149,14 @@ set_keep_awake(False)
 - `win_input.py` — Win32 `ctypes` bindings (`GetLastInputInfo`, `MonitorFromPoint`, `GetMonitorInfoW`, `SendInput`, `SetThreadExecutionState`, `RegisterHotKey`, `WTSRegisterSessionNotification`, and `ITaskbarList3` `TaskbarOverlay`)
 - `test_infmouse.py` — Unit and PyQt6 UI tests
 - `build_exe.py` — Size-optimized PyInstaller build script that prunes unused Qt6/stdlib binaries
-- `installer.iss` / `version_info.txt` — Dark-themed Inno Setup 6 installer (`InfMouseSetup.exe`) and Windows PE version metadata
+- `installer.iss` / `version_info.txt` — Dark-themed Inno Setup 6 installer (`INFMSetup.exe`) and Windows PE version metadata
 - `assets/logo.png`, `assets/wizard_banner.png`, `InfMouse.ico` — Circular logo, dark setup banner, and multi-resolution Windows icon
-- `RELEASE_NOTES.md` — Changelog and release highlights for InfMouse v2.0
+- `RELEASE_NOTES.md` — Changelog and release highlights for INFM v3.0
 - `requirements.txt` — Python dependencies (`PyQt6`)
 
 ## Troubleshooting
 
-- **`OS blocked input · retrying`**: Windows UIPI prevents a standard-privilege process from calling `SendInput` while an elevated (Administrator) window or the lock screen has focus. `SetThreadExecutionState` still prevents sleep/display-off, or you can run InfMouse from an elevated terminal if needed.
+- **`OS blocked input · retrying`**: Windows UIPI prevents a standard-privilege process from calling `SendInput` while an elevated (Administrator) window or the lock screen has focus. `SetThreadExecutionState` still prevents sleep/display-off, or you can run INFM from an elevated terminal if needed.
 - **`No hotkey`**: All four preset shortcuts are already registered by other apps. Click the bottom-left hotkey chip to retry after freeing one.
 
 ## Tests
