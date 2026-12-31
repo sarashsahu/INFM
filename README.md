@@ -7,7 +7,7 @@
 <p align="center">
   A tiny, fun Windows app that keeps your PC awake only when you step away — with live escape stats.
   <br />
-  <a href="https://github.com/sarashsahu/infmouse-mousemover/releases/latest"><strong>Download INFMSetup.exe (v3.1) →</strong></a>
+  <a href="https://github.com/sarashsahu/INFM/releases/latest"><strong>Download INFMSetup.exe (v3.2) →</strong></a>
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 ## Install
 
-Download **`INFMSetup.exe`** from the [latest release](https://github.com/sarashsahu/infmouse-mousemover/releases/latest) and run it (Windows 10 / 11).
+Download **`INFMSetup.exe`** from the [latest release](https://github.com/sarashsahu/INFM/releases/latest) and run it (Windows 10 / 11).
 
 Upgrading from **InfMouse**? Your settings and stats copy over automatically on first launch.
 

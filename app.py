@@ -96,10 +96,10 @@ from win_input import (
     unregister_session_notification,
 )
 
-APP_VERSION = "3.1"
+APP_VERSION = "3.2"
 APP_AUTHOR = "Sarash Sahu"
 FEEDBACK_EMAIL = "sarashsahu.me@gmail.com"
-GITHUB_REPO = "sarashsahu/infmouse-mousemover"
+GITHUB_REPO = "sarashsahu/INFM"
 GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 _ALLOWED_GITHUB_HOSTS = {
     "github.com",

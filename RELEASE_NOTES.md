@@ -1,5 +1,23 @@
 # Release Notes
 
+## INFM v3.2 (2026-12-31)
+
+### Highlights
+
+- **Renamed GitHub Repository (`app.py`, `installer.iss`, `README.md`, `LICENSE.txt`)**
+  - Updated auto-updater API, installer update URL, and docs from `sarashsahu/infmouse-mousemover` to `sarashsahu/INFM`. Existing installs still receive this update via GitHub's repository rename redirect.
+- **Full-Color Active Taskbar & Tray Icons (`app.py`)**
+  - When **ACTIVE**, the keycap icon fills with the selected Tune color (Mint, Volt, Coral, Amber, Grape), and **Prism** smoothly cycles hues with a matching taskbar overlay badge.
+- **Full Prism Theme Styling (`app.py`)**
+  - Applied rainbow gradients across window/button borders, nav rail divider & indicator, active tab underline, LED dot, and the boot toggle switch.
+
+### Verification
+
+- Automated test suite: `18/18` tests passing via `py -m unittest -v`.
+- Built `dist\INFM.exe` via `py build_exe.py` and compiled `app setup\INFMSetup.exe` with Inno Setup 6.7.3.
+
+---
+
 ## INFM v3.1 (2026-12-31)
 
 ### Highlights

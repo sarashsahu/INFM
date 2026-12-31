@@ -1,5 +1,5 @@
 #define MyAppName "INFM"
-#define MyAppVersion "3.1"
+#define MyAppVersion "3.2"
 #define MyAppPublisher "Sarash Sahu"
 #define MyAppEmail "mailto:sarashsahu.me@gmail.com"
 #define MyAppExeName "INFM.exe"
@@ -13,15 +13,15 @@ AppVerName={#MyAppName} v{#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppEmail}
 AppSupportURL={#MyAppEmail}
-AppUpdatesURL=https://github.com/sarashsahu/infmouse-mousemover/releases
+AppUpdatesURL=https://github.com/sarashsahu/INFM/releases
 AppCopyright=Copyright (C) 2026 {#MyAppPublisher}
 LicenseFile=LICENSE.txt
-VersionInfoVersion=3.1.0.0
+VersionInfoVersion=3.2.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Installer
 VersionInfoCopyright=Copyright (C) 2026 {#MyAppPublisher}
 VersionInfoProductName={#MyAppName}
-VersionInfoProductVersion=3.1.0.0
+VersionInfoProductVersion=3.2.0.0
 DefaultDirName={autopf}\{#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest

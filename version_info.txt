@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(3, 1, 0, 0),
-    prodvers=(3, 1, 0, 0),
+    filevers=(3, 2, 0, 0),
+    prodvers=(3, 2, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,12 +17,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'Sarash Sahu'),
             StringStruct('FileDescription', 'INFM Keep-Awake Utility'),
-            StringStruct('FileVersion', '3.1.0.0'),
+            StringStruct('FileVersion', '3.2.0.0'),
             StringStruct('InternalName', 'INFM'),
             StringStruct('LegalCopyright', 'Copyright (C) 2026 Sarash Sahu'),
             StringStruct('OriginalFilename', 'INFM.exe'),
             StringStruct('ProductName', 'INFM'),
-            StringStruct('ProductVersion', '3.1.0.0'),
+            StringStruct('ProductVersion', '3.2.0.0'),
           ]
         )
       ]

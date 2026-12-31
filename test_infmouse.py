@@ -614,19 +614,19 @@ class WindowUiTests(unittest.TestCase):
                     "tag_name": "v2.3",
                     "draft": False,
                     "prerelease": False,
-                    "html_url": "https://github.com/sarashsahu/infmouse-mousemover/releases/tag/v2.3",
+                    "html_url": "https://github.com/sarashsahu/INFM/releases/tag/v2.3",
                     "body": "# Release Notes\n\n## InfMouse v2.3\n### Highlights\n- **Faster** dial transitions (`app.py`)\n- Fix tray tooltip\n\n---\n\n## InfMouse v2.2\n- Old item skipped",
                     "assets": [
                         {
                             "name": "InfMouse.exe",
                             "size": 100,
-                            "browser_download_url": "https://github.com/sarashsahu/infmouse-mousemover/releases/download/v2.3/InfMouse.exe",
+                            "browser_download_url": "https://github.com/sarashsahu/INFM/releases/download/v2.3/InfMouse.exe",
                         },
                         {
                             "name": "InfMouseSetup.exe",
                             "size": len(exe_bytes),
                             "digest": f"sha256:{exe_sha}",
-                            "browser_download_url": "https://github.com/sarashsahu/infmouse-mousemover/releases/download/v2.3/InfMouseSetup.exe",
+                            "browser_download_url": "https://github.com/sarashsahu/INFM/releases/download/v2.3/InfMouseSetup.exe",
                         },
                     ],
                 }).encode("utf-8")
@@ -708,7 +708,7 @@ class WindowUiTests(unittest.TestCase):
                 win._update_dialog.close()
 
                 # Non-setup release opens browser via Download from GitHub; Skip persists version.
-                web_rel = infmouse_app.ReleaseInfo("2.4", "https://github.com/sarashsahu/infmouse-mousemover/releases/tag/v2.4", False, is_setup_exe=False)
+                web_rel = infmouse_app.ReleaseInfo("2.4", "https://github.com/sarashsahu/INFM/releases/tag/v2.4", False, is_setup_exe=False)
                 win._on_update_check_ready(web_rel, False, False)
                 assert win._update_dialog is not None
                 dl_btn = next(b for b in win._update_dialog.buttons() if "Download" in b.text())

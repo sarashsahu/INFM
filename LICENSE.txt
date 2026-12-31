@@ -30,4 +30,4 @@ Notes
 
 Feedback & Suggestions
 - Email:  sarashsahu.me@gmail.com
-- GitHub: https://github.com/sarashsahu/infmouse-mousemover
+- GitHub: https://github.com/sarashsahu/INFM
